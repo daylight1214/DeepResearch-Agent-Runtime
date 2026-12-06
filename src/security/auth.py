@@ -12,23 +12,22 @@ supabase: Optional[Client] = None
 if supabase_url and supabase_key:
     supabase = create_client(supabase_url, supabase_key)
 
-# The "Auth" object is a container that LangGraph will use to mark our authentication function
+# "Auth" 对象是 LangGraph 用来标记身份验证函数的容器
 auth = Auth()
 
 
-# The `authenticate` decorator tells LangGraph to call this function as middleware
-# for every request. This will determine whether the request is allowed or not
+# `authenticate` 装饰器指示 LangGraph 将此函数用作每个请求的中间件
+# 用于判断请求是否获准
 @auth.authenticate
 async def get_current_user(authorization: str | None) -> Auth.types.MinimalUserDict:
-    """Check if the user's JWT token is valid using Supabase."""
-
-    # Ensure we have authorization header
+    """使用 Supabase 检查用户的 JWT 令牌是否有效。"""
+    # 确保存在 authorization 标头
     if not authorization:
         raise Auth.exceptions.HTTPException(
             status_code=401, detail="Authorization header missing"
         )
 
-    # Parse the authorization header
+    # 解析 authorization 标头
     try:
         scheme, token = authorization.split()
         assert scheme.lower() == "bearer"
@@ -37,15 +36,15 @@ async def get_current_user(authorization: str | None) -> Auth.types.MinimalUserD
             status_code=401, detail="Invalid authorization header format"
         )
 
-    # Ensure Supabase client is initialized
+    # 确保 Supabase 客户端已初始化
     if not supabase:
         raise Auth.exceptions.HTTPException(
             status_code=500, detail="Supabase client not initialized"
         )
 
     try:
-        # Verify the JWT token with Supabase using asyncio.to_thread to avoid blocking
-        # This will decode and verify the JWT token in a separate thread
+        # 使用 asyncio.to_thread 调用 Supabase 验证 JWT 令牌，以避免阻塞
+        # 在单独的线程中解码并验证 JWT 令牌
         async def verify_token() -> dict[str, Any]:
             response = await asyncio.to_thread(supabase.auth.get_user, token)
             return response
@@ -58,12 +57,12 @@ async def get_current_user(authorization: str | None) -> Auth.types.MinimalUserD
                 status_code=401, detail="Invalid token or user not found"
             )
 
-        # Return user info if valid
+        # 如果令牌有效，则返回用户信息
         return {
             "identity": user.id,
         }
     except Exception as e:
-        # Handle any errors from Supabase
+        # 处理 Supabase 返回的错误
         raise Auth.exceptions.HTTPException(
             status_code=401, detail=f"Authentication error: {str(e)}"
         )
@@ -75,18 +74,18 @@ async def on_thread_create(
     ctx: Auth.types.AuthContext,
     value: Auth.types.on.threads.create.value,
 ):
-    """Add owner when creating threads.
+    """创建线程时添加所有者信息。
 
-    This handler runs when creating new threads and does two things:
-    1. Sets metadata on the thread being created to track ownership
-    2. Returns a filter that ensures only the creator can access it
+    此处理程序在创建新线程时运行，并执行以下两项操作：
+    1. 为新建线程设置元数据以跟踪其所有者
+    2. 返回筛选条件，确保只有创建者可以访问该线程
     """
 
     if isinstance(ctx.user, StudioUser):
         return
 
-    # Add owner metadata to the thread being created
-    # This metadata is stored with the thread and persists
+    # 为正在创建的线程添加所有者元数据
+    # 此元数据会随线程保存并持续保留
     metadata = value.setdefault("metadata", {})
     metadata["owner"] = ctx.user.identity
 
@@ -99,11 +98,10 @@ async def on_thread_read(
     ctx: Auth.types.AuthContext,
     value: Auth.types.on.threads.read.value,
 ):
-    """Only let users read their own threads.
+    """仅允许用户读取自己的线程。
 
-    This handler runs on read operations. We don't need to set
-    metadata since the thread already exists - we just need to
-    return a filter to ensure users can only see their own threads.
+    此处理程序在读取操作时运行。线程已经存在，因此无需设置
+    元数据；只需返回筛选条件，确保用户只能看到自己的线程。
     """
     if isinstance(ctx.user, StudioUser):
         return
@@ -119,8 +117,8 @@ async def on_assistants_create(
     if isinstance(ctx.user, StudioUser):
         return
 
-    # Add owner metadata to the assistant being created
-    # This metadata is stored with the assistant and persists
+    # 为正在创建的助手添加所有者元数据
+    # 此元数据会随助手保存并持续保留
     metadata = value.setdefault("metadata", {})
     metadata["owner"] = ctx.user.identity
 
@@ -133,11 +131,10 @@ async def on_assistants_read(
     ctx: Auth.types.AuthContext,
     value: Auth.types.on.assistants.read.value,
 ):
-    """Only let users read their own assistants.
+    """仅允许用户读取自己的助手。
 
-    This handler runs on read operations. We don't need to set
-    metadata since the assistant already exists - we just need to
-    return a filter to ensure users can only see their own assistants.
+    此处理程序在读取操作时运行。助手已经存在，因此无需设置
+    元数据；只需返回筛选条件，确保用户只能看到自己的助手。
     """
 
     if isinstance(ctx.user, StudioUser):
@@ -151,6 +148,6 @@ async def authorize_store(ctx: Auth.types.AuthContext, value: dict):
     if isinstance(ctx.user, StudioUser):
         return
 
-    # The "namespace" field for each store item is a tuple you can think of as the directory of an item.
+    # 每个存储项的 "namespace" 字段是一个元组，可将其理解为该项所在的目录。
     namespace: tuple = value["namespace"]
     assert namespace[0] == ctx.user.identity, "Not authorized"

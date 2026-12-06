@@ -1,4 +1,4 @@
-"""Graph state definitions and data structures for the Deep Research agent."""
+"""Deep Research 智能体的图状态定义和数据结构。"""
 
 import operator
 from typing import Annotated, Optional
@@ -10,25 +10,25 @@ from typing_extensions import TypedDict
 
 
 ###################
-# Structured Outputs
+# 结构化输出
 ###################
 class ConductResearch(BaseModel):
-    """Call this tool to conduct research on a specific topic."""
+    """调用此工具以研究特定主题。"""
     research_topic: str = Field(
         description="The topic to research. Should be a single topic, and should be described in high detail (at least a paragraph).",
     )
 
 class ResearchComplete(BaseModel):
-    """Call this tool to indicate that the research is complete."""
+    """调用此工具以指示研究已完成。"""
 
 class Summary(BaseModel):
-    """Research summary with key findings."""
+    """包含关键发现的研究摘要。"""
     
     summary: str
     key_excerpts: str
 
 class ClarifyWithUser(BaseModel):
-    """Model for user clarification requests."""
+    """用户澄清请求的模型。"""
     
     need_clarification: bool = Field(
         description="Whether the user needs to be asked a clarifying question.",
@@ -41,7 +41,7 @@ class ClarifyWithUser(BaseModel):
     )
 
 class ResearchQuestion(BaseModel):
-    """Research question and brief for guiding research."""
+    """用于指导研究的问题和简述。"""
     
     research_brief: str = Field(
         description="A research question that will be used to guide the research.",
@@ -49,21 +49,21 @@ class ResearchQuestion(BaseModel):
 
 
 ###################
-# State Definitions
+# 状态定义
 ###################
 
 def override_reducer(current_value, new_value):
-    """Reducer function that allows overriding values in state."""
+    """允许覆盖状态值的归约函数。"""
     if isinstance(new_value, dict) and new_value.get("type") == "override":
         return new_value.get("value", new_value)
     else:
         return operator.add(current_value, new_value)
     
 class AgentInputState(MessagesState):
-    """InputState is only 'messages'."""
+    """InputState 仅包含 'messages'。"""
 
 class AgentState(MessagesState):
-    """Main agent state containing messages and research data."""
+    """包含消息和研究数据的主智能体状态。"""
     
     supervisor_messages: Annotated[list[MessageLikeRepresentation], override_reducer]
     research_brief: Optional[str]
@@ -72,7 +72,7 @@ class AgentState(MessagesState):
     final_report: str
 
 class SupervisorState(TypedDict):
-    """State for the supervisor that manages research tasks."""
+    """管理研究任务的监督器状态。"""
     
     supervisor_messages: Annotated[list[MessageLikeRepresentation], override_reducer]
     research_brief: str
@@ -81,7 +81,7 @@ class SupervisorState(TypedDict):
     raw_notes: Annotated[list[str], override_reducer] = []
 
 class ResearcherState(TypedDict):
-    """State for individual researchers conducting research."""
+    """执行研究的各个研究员状态。"""
     
     researcher_messages: Annotated[list[MessageLikeRepresentation], operator.add]
     tool_call_iterations: int = 0
@@ -90,7 +90,7 @@ class ResearcherState(TypedDict):
     raw_notes: Annotated[list[str], override_reducer] = []
 
 class ResearcherOutputState(BaseModel):
-    """Output state from individual researchers."""
+    """各个研究员的输出状态。"""
     
     compressed_research: str
     raw_notes: Annotated[list[str], override_reducer] = []

@@ -29,7 +29,8 @@ venv/
 env/
 ENV/
 .env
-
+.venv/
+DeepResearch-Agent-Runtime/
 # IDE specific files
 .idea/
 .vscode/

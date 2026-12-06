@@ -1,4 +1,4 @@
-"""Configuration management for the Open Deep Research system."""
+"""Open Deep Research 系统的配置管理。"""
 
 import os
 from enum import Enum
@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 
 class SearchAPI(Enum):
-    """Enumeration of available search API providers."""
+    """可用搜索 API 提供方的枚举。"""
     
     ANTHROPIC = "anthropic"
     OPENAI = "openai"
@@ -17,28 +17,28 @@ class SearchAPI(Enum):
     NONE = "none"
 
 class MCPConfig(BaseModel):
-    """Configuration for Model Context Protocol (MCP) servers."""
+    """Model Context Protocol (MCP) 服务器的配置。"""
     
     url: Optional[str] = Field(
         default=None,
         optional=True,
     )
-    """The URL of the MCP server"""
+    """MCP 服务器的 URL"""
     tools: Optional[List[str]] = Field(
         default=None,
         optional=True,
     )
-    """The tools to make available to the LLM"""
+    """可提供给 LLM 使用的工具"""
     auth_required: Optional[bool] = Field(
         default=False,
         optional=True,
     )
-    """Whether the MCP server requires authentication"""
+    """MCP 服务器是否需要身份验证"""
 
 class Configuration(BaseModel):
-    """Main configuration class for the Deep Research agent."""
+    """Deep Research 智能体的主配置类。"""
     
-    # General Configuration
+    # 通用配置
     max_structured_output_retries: int = Field(
         default=3,
         metadata={
@@ -74,7 +74,7 @@ class Configuration(BaseModel):
             }
         }
     )
-    # Research Configuration
+    # 研究配置
     search_api: SearchAPI = Field(
         default=SearchAPI.TAVILY,
         metadata={
@@ -117,7 +117,7 @@ class Configuration(BaseModel):
             }
         }
     )
-    # Model Configuration
+    # 模型配置
     summarization_model: str = Field(
         default="openai:gpt-4.1-mini",
         metadata={
@@ -210,7 +210,7 @@ class Configuration(BaseModel):
             }
         }
     )
-    # MCP server configuration
+    # MCP 服务器配置
     mcp_config: Optional[MCPConfig] = Field(
         default=None,
         optional=True,
@@ -237,7 +237,7 @@ class Configuration(BaseModel):
     def from_runnable_config(
         cls, config: Optional[RunnableConfig] = None
     ) -> "Configuration":
-        """Create a Configuration instance from a RunnableConfig."""
+        """根据 RunnableConfig 创建 Configuration 实例。"""
         configurable = config.get("configurable", {}) if config else {}
         field_names = list(cls.model_fields.keys())
         values: dict[str, Any] = {
@@ -247,6 +247,6 @@ class Configuration(BaseModel):
         return cls(**{k: v for k, v in values.items() if v is not None})
 
     class Config:
-        """Pydantic configuration."""
+        """Pydantic 配置。"""
         
         arbitrary_types_allowed = True

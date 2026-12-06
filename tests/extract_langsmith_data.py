@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract data from LangSmith and save to JSONL file with configurable dataset."""
+"""从 LangSmith 提取数据，并将其保存到可配置数据集对应的 JSONL 文件。"""
 
 import os
 import json
@@ -11,23 +11,23 @@ load_dotenv()
 
 
 def extract_langsmith_data(project_name, model_name, dataset_name, api_key):
-    """Extract data from LangSmith and save to JSONL file."""
+    """从 LangSmith 提取数据并保存到 JSONL 文件。"""
     print(f"Extracting data from LangSmith project: {project_name}")
     print(f"Using dataset: {dataset_name}")
     
     client = Client(api_key=api_key)
     
-    # Read project to get reference dataset id
+    # 读取项目以获取参考数据集 ID
     project_data = client.read_project(project_name=project_name)
     
-    # Read reference dataset to get examples
+    # 读取参考数据集以获取示例
     examples_gen = client.list_examples(dataset_id=project_data.reference_dataset_id)
     examples = []
     for example in examples_gen:
         examples.append(example)
     examples_dict = {example.id: example for example in examples}
     
-    # Read project runs to get runs inputs and outputs and reference_example_ids
+    # 读取项目运行记录以获取输入、输出和 reference_example_ids
     output_runs = client.list_runs(
         project_name=project_name,
         is_root=True
@@ -46,7 +46,7 @@ def extract_langsmith_data(project_name, model_name, dataset_name, api_key):
         } for run in runs
     ]
     
-    # Write output_jsonl to JSONL file in tests/expt_results directory
+    # 将 output_jsonl 写入 tests/expt_results 目录下的 JSONL 文件
     output_file_path = f"tests/expt_results/{dataset_name}_{model_name}.jsonl"
     os.makedirs(os.path.dirname(output_file_path), exist_ok=True)
     with open(output_file_path, 'w', encoding='utf-8') as f:

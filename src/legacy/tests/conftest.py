@@ -1,11 +1,11 @@
 """
-Pytest configuration for open_deep_research tests.
+open_deep_research 测试的 Pytest 配置。
 """
 
 import pytest
 
 def pytest_addoption(parser):
-    """Add command-line options to pytest."""
+    """向 pytest 添加命令行选项。"""
     parser.addoption("--research-agent", action="store", help="Agent type: multi_agent or graph")
     parser.addoption("--search-api", action="store", help="Search API to use")
     parser.addoption("--eval-model", action="store", help="Model for evaluation")

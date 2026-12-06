@@ -261,7 +261,7 @@ For Conclusion/Summary:
 </Quality Checks>"""
 
 
-## Supervisor
+## 监督器
 SUPERVISOR_INSTRUCTIONS = """
 You are scoping research for a report based on a user-provided topic.
 

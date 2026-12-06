@@ -38,36 +38,36 @@ class Feedback(BaseModel):
     )
 
 class ReportStateInput(TypedDict):
-    topic: str # Report topic
+    topic: str # 报告主题
     
 class ReportStateOutput(TypedDict):
-    final_report: str # Final report
-    # for evaluation purposes only
-    # this is included only if configurable.include_source_str is True
-    source_str: str # String of formatted source content from web search
+    final_report: str # 最终报告
+    # 仅用于评估
+    # 仅当 configurable.include_source_str 为 True 时才包含
+    source_str: str # 格式化后的网络搜索来源内容
 
 class ReportState(TypedDict):
-    topic: str # Report topic    
-    feedback_on_report_plan: Annotated[list[str], operator.add] # List of feedback on the report plan
-    sections: list[Section] # List of report sections 
-    completed_sections: Annotated[list, operator.add] # Send() API key
-    report_sections_from_research: str # String of any completed sections from research to write final sections
-    final_report: str # Final report
-    # for evaluation purposes only
-    # this is included only if configurable.include_source_str is True
-    source_str: Annotated[str, operator.add] # String of formatted source content from web search
+    topic: str # 报告主题
+    feedback_on_report_plan: Annotated[list[str], operator.add] # 报告计划的反馈列表
+    sections: list[Section] # 报告章节列表
+    completed_sections: Annotated[list, operator.add] # Send() API 键
+    report_sections_from_research: str # 研究已完成的章节内容字符串，供撰写最终章节使用
+    final_report: str # 最终报告
+    # 仅用于评估
+    # 仅当 configurable.include_source_str 为 True 时才包含
+    source_str: Annotated[str, operator.add] # 格式化后的网络搜索来源内容
 
 class SectionState(TypedDict):
-    topic: str # Report topic
-    section: Section # Report section  
-    search_iterations: int # Number of search iterations done
-    search_queries: list[SearchQuery] # List of search queries
-    source_str: str # String of formatted source content from web search
-    report_sections_from_research: str # String of any completed sections from research to write final sections
-    completed_sections: list[Section] # Final key we duplicate in outer state for Send() API
+    topic: str # 报告主题
+    section: Section # 报告章节
+    search_iterations: int # 已执行的搜索迭代次数
+    search_queries: list[SearchQuery] # 搜索查询列表
+    source_str: str # 格式化后的网络搜索来源内容
+    report_sections_from_research: str # 研究已完成的章节内容字符串，供撰写最终章节使用
+    completed_sections: list[Section] # 为 Send() API 在外层状态中复制的最终键
 
 class SectionOutputState(TypedDict):
-    completed_sections: list[Section] # Final key we duplicate in outer state for Send() API
-    # for evaluation purposes only
-    # this is included only if configurable.include_source_str is True
-    source_str: str # String of formatted source content from web search
+    completed_sections: list[Section] # 为 Send() API 在外层状态中复制的最终键
+    # 仅用于评估
+    # 仅当 configurable.include_source_str 为 True 时才包含
+    source_str: str # 格式化后的网络搜索来源内容

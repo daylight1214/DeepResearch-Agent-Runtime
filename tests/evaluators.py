@@ -23,7 +23,7 @@ def _format_input_query(inputs: dict) -> str:
 
 
 class OverallQualityScore(BaseModel):
-    """Score the overall quality of the report against specific criteria."""
+    """根据特定标准评估报告的整体质量。"""
     research_depth: int = Field(description="Integer score 1-5 showing whether the report meets the provided criteria (1 = doesn't meet at all, 5 = meets all criteria).")
     source_quality: int = Field(description="Integer score 1-5 showing whether the report meets the provided criteria (1 = doesn't meet at all, 5 = meets all criteria).")
     analytical_rigor: int = Field(description="Integer score 1-5 showing whether the report meets the provided criteria (1 = doesn't meet at all, 5 = meets all criteria).")
@@ -56,7 +56,7 @@ def eval_overall_quality(inputs: dict, outputs: dict):
 
 
 class RelevanceScore(BaseModel):
-    """Score the report relevance against specific criteria."""
+    """根据特定标准评估报告的相关性。"""
     reasoning: str = Field(description="The reason for the score, including specific examples from the report.")
     score: int = Field(description="Integer score 1-5 showing whether the report meets the provided criteria for relevance (1 = doesn't meet at all, 5 = meets all criteria).")
 
@@ -79,7 +79,7 @@ def eval_relevance(inputs: dict, outputs: dict):
 
 
 class StructureScore(BaseModel):
-    """Score the report structure against specific criteria."""
+    """根据特定标准评估报告结构。"""
     reasoning: str = Field(description="The reason for the score, including specific examples from the report.")
     score: int = Field(description="Integer score 1-5 showing whether the report meets the provided criteria for structure and flow (1 = doesn't meet at all, 5 = meets all criteria).")
 
@@ -101,7 +101,7 @@ def eval_structure(inputs: dict, outputs: dict):
 
 
 class CorrectnessScore(BaseModel):
-    """Score the report correctness against specific criteria."""
+    """根据特定标准评估报告正确性。"""
     reasoning: str = Field(description="The reason for the score, including specific examples from the report.")
     score: int = Field(description="Integer score 1-5 showing whether the report meets the provided criteria for correctness (1 = doesn't meet at all, 5 = meets all criteria).")
 
@@ -123,12 +123,12 @@ def eval_correctness(inputs: dict, outputs: dict, reference_outputs: dict):
     return {"key": "correctness_score", "score": eval_result.score / 5, "comment": eval_result.reasoning}
 
 class GroundednessClaim(BaseModel):
-    """A claim from the report, and whether or not it is grounded in the context"""
+    """报告中的一项主张，以及该主张是否有上下文依据。"""
     claim: str = Field(description="The claim extracted from the report.")
     grounded: bool = Field(description="Whether the claim is grounded in the context.")
 
 class GroundednessScore(BaseModel):
-    """Extract the claims and whether they are grounded in the context"""
+    """提取主张及其是否有上下文依据。"""
     claims: list[GroundednessClaim] = Field(description="All claims extracted from the report, and whether or not they are grounded in the context.")
 
 def eval_groundedness(inputs: dict, outputs: dict):
@@ -146,13 +146,13 @@ def eval_groundedness(inputs: dict, outputs: dict):
     eval_result = cast(GroundednessScore, eval_model.with_structured_output(GroundednessScore).with_retry(stop_after_attempt=3).invoke([
         {"role": "user", "content": user_input_content},
     ]))
-    # normalize to 0-1
+    # 归一化到 0-1
     grounded_claims = [claim for claim in eval_result.claims if claim.grounded]
     return {"key": "groundedness_score", "score": len(grounded_claims) / len(eval_result.claims), "comment": str(eval_result.claims)}
 
 
 class CompletenessScore(BaseModel):
-    """Score the report completeness against specific criteria."""
+    """根据特定标准评估报告完整性。"""
     reasoning: str = Field(description="The reason for the score, including specific examples from the report.")
     score: int = Field(description="Integer score 1-5 showing whether the report meets the provided criteria for completeness (1 = doesn't meet at all, 5 = meets all criteria).")
 

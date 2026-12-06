@@ -19,14 +19,14 @@ python tests/run_test.py --agent graph --search-api tavily
 """
 
 def main():
-    # Parse command line arguments
+    # 解析命令行参数
     parser = argparse.ArgumentParser(description="Run tests for Open Deep Research with rich console output")
     parser.add_argument("--rich-output", action="store_true", default=True, help="Show rich output in terminal (default: True)")
     parser.add_argument("--experiment-name", help="Name for the LangSmith experiment")
     parser.add_argument("--agent", choices=["multi_agent", "graph"], help="Run tests for a specific agent")
     parser.add_argument("--all", action="store_true", help="Run tests for all agents")
     
-    # Model configuration options
+    # 模型配置选项
     parser.add_argument("--supervisor-model", help="Model for supervisor agent (e.g., 'anthropic:claude-3-7-sonnet-latest')")
     parser.add_argument("--researcher-model", help="Model for researcher agent (e.g., 'anthropic:claude-3-5-sonnet-latest')")
     parser.add_argument("--planner-provider", help="Provider for planner model (e.g., 'anthropic')")
@@ -36,13 +36,13 @@ def main():
     parser.add_argument("--eval-model", help="Model for evaluating report quality (default: openai:claude-3-7-sonnet-latest)")
     parser.add_argument("--max-search-depth", help="Maximum search depth for graph agent")
     
-    # Search API configuration
+    # 搜索 API 配置
     parser.add_argument("--search-api", choices=["tavily", "duckduckgo"], 
                         help="Search API to use for content retrieval")
     
     args = parser.parse_args()
     
-    # Define available agents and their test configurations
+    # 定义可用智能体及其测试配置
     agents = {
         "multi_agent": {
             "test": "tests/test_report_quality.py::test_response_criteria_evaluation",
@@ -58,7 +58,7 @@ def main():
         }
     }
     
-    # Determine which agents to test
+    # 确定要测试的智能体
     if args.agent:
         if args.agent in agents:
             agents_to_test = [args.agent]
@@ -69,24 +69,24 @@ def main():
     elif args.all:
         agents_to_test = list(agents.keys())
     else:
-        # Default to testing all agents
+        # 默认测试所有智能体
         agents_to_test = list(agents.keys())
     
-    # Run tests for each agent
+    # 为每个智能体运行测试
     for agent in agents_to_test:
         console.print(Rule(f"[bold blue]Testing {agent.upper()} Agent[/bold blue]"))
         
         agent_config = agents[agent]
         
-        # Set up LangSmith environment for this agent
+        # 为此智能体设置 LangSmith 环境
         project_name = f"ODR: Pytest"
         os.environ["LANGSMITH_PROJECT"] = project_name
         os.environ["LANGSMITH_TEST_SUITE"] = project_name
         
-        # Ensure tracing is enabled
+        # 确保已启用跟踪
         os.environ["LANGCHAIN_TRACING_V2"] = "true"
         
-        # Set up experiment name
+        # 设置实验名称
         experiment_name = args.experiment_name if args.experiment_name else f"{agent_config['topic']}"
         os.environ["LANGSMITH_EXPERIMENT"] = experiment_name
         
@@ -94,39 +94,39 @@ def main():
         console.print(f"[dim]Test: {agent_config['description']}[/dim]")
         console.print(f"[dim]Experiment: {experiment_name}[/dim]")
         
-        # Run the test
+        # 运行测试
         console.print(f"\n[green]Running test for {agent} agent...[/green]")
         run_test(agent, agent_config, args)
     
     console.print(Rule("[bold green]All tests complete[/bold green]"))
 
 def run_test(agent, agent_config, args):
-    """Run the pytest with rich console formatting."""
-    # Base pytest options (added -s to disable output capturing)
+    """使用 rich 控制台格式运行 pytest。"""
+    # pytest 基本选项（添加 -s 以禁用输出捕获）
     base_pytest_options = ["-v", "-s", "--disable-warnings", "--langsmith-output"]
     
-    # Build the command
+    # 构建命令
     cmd = ["python", "-m", "pytest", agent_config["test"]] + base_pytest_options
     
-    # Add research agent parameter if needed
+    # 如有需要，添加研究智能体参数
     if agent_config["needs_research_agent_param"]:
         cmd.append(f"--research-agent={agent}")
     
-    # Add model configurations if provided
+    # 如果提供了模型配置，则添加
     add_model_configs(cmd, args)
     
-    # Display command in a nice panel
+    # 在面板中显示命令
     console.print(Panel(
         f"[bold]Running Command:[/bold]\n[dim]{' '.join(cmd)}[/dim]",
         style="blue",
         title="pytest execution"
     ))
     
-    # Run the command with real-time output (no capture)
+    # 运行命令并实时显示输出（不捕获）
     console.print(f"\n[yellow]Starting test execution...[/yellow]\n")
     result = subprocess.run(cmd)
     
-    # Display results with rich formatting
+    # 使用 rich 格式显示结果
     console.print(f"\n[yellow]Test execution completed.[/yellow]")
     if result.returncode == 0:
         console.print(Panel(
@@ -142,7 +142,7 @@ def run_test(agent, agent_config, args):
         ))
 
 def add_model_configs(cmd, args):
-    """Add model configuration arguments to command."""
+    """向命令添加模型配置参数。"""
     if args.supervisor_model:
         cmd.append(f"--supervisor-model={args.supervisor_model}")
     if args.researcher_model:

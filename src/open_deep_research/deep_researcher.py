@@ -1,4 +1,4 @@
-"""Main LangGraph implementation for the Deep Research agent."""
+"""Deep Research 智能体的 LangGraph 主实现。"""
 
 import asyncio
 from typing import Literal
@@ -52,31 +52,31 @@ from open_deep_research.utils import (
     think_tool,
 )
 
-# Initialize a configurable model that we will use throughout the agent
+# 初始化可配置模型，供智能体整个流程使用
 configurable_model = init_chat_model(
     configurable_fields=("model", "max_tokens", "api_key"),
 )
 
 async def clarify_with_user(state: AgentState, config: RunnableConfig) -> Command[Literal["write_research_brief", "__end__"]]:
-    """Analyze user messages and ask clarifying questions if the research scope is unclear.
+    """分析用户消息；研究范围不清晰时提出澄清问题。
     
-    This function determines whether the user's request needs clarification before proceeding
-    with research. If clarification is disabled or not needed, it proceeds directly to research.
+    此函数判断是否需要在开始研究前澄清用户请求。如果未启用澄清或无需澄清，
+    则直接开始研究。
     
     Args:
-        state: Current agent state containing user messages
-        config: Runtime configuration with model settings and preferences
+        state: 当前智能体状态，包含用户消息
+        config: 运行时配置，包含模型设置和偏好
         
     Returns:
-        Command to either end with a clarifying question or proceed to research brief
+        Command，用于以澄清问题结束流程，或继续生成研究简述
     """
-    # Step 1: Check if clarification is enabled in configuration
+    # 步骤 1：检查配置中是否启用了澄清
     configurable = Configuration.from_runnable_config(config)
     if not configurable.allow_clarification:
-        # Skip clarification step and proceed directly to research
+        # 跳过澄清步骤，直接开始研究
         return Command(goto="write_research_brief")
     
-    # Step 2: Prepare the model for structured clarification analysis
+    # 步骤 2：准备模型以进行结构化澄清分析
     messages = state["messages"]
     model_config = {
         "model": configurable.research_model,
@@ -85,7 +85,7 @@ async def clarify_with_user(state: AgentState, config: RunnableConfig) -> Comman
         "tags": ["langsmith:nostream"]
     }
     
-    # Configure model with structured output and retry logic
+    # 配置模型的结构化输出和重试逻辑
     clarification_model = (
         configurable_model
         .with_structured_output(ClarifyWithUser)
@@ -93,22 +93,22 @@ async def clarify_with_user(state: AgentState, config: RunnableConfig) -> Comman
         .with_config(model_config)
     )
     
-    # Step 3: Analyze whether clarification is needed
+    # 步骤 3：分析是否需要澄清
     prompt_content = clarify_with_user_instructions.format(
         messages=get_buffer_string(messages), 
         date=get_today_str()
     )
     response = await clarification_model.ainvoke([HumanMessage(content=prompt_content)])
     
-    # Step 4: Route based on clarification analysis
+    # 步骤 4：根据澄清分析结果进行路由
     if response.need_clarification:
-        # End with clarifying question for user
+        # 以向用户提出澄清问题结束
         return Command(
             goto=END, 
             update={"messages": [AIMessage(content=response.question)]}
         )
     else:
-        # Proceed to research with verification message
+        # 通过确认消息继续研究
         return Command(
             goto="write_research_brief", 
             update={"messages": [AIMessage(content=response.verification)]}
@@ -116,20 +116,19 @@ async def clarify_with_user(state: AgentState, config: RunnableConfig) -> Comman
 
 
 async def write_research_brief(state: AgentState, config: RunnableConfig) -> Command[Literal["research_supervisor"]]:
-    """Transform user messages into a structured research brief and initialize supervisor.
+    """将用户消息整理为结构化研究简述，并初始化监督器。
     
-    This function analyzes the user's messages and generates a focused research brief
-    that will guide the research supervisor. It also sets up the initial supervisor
-    context with appropriate prompts and instructions.
+    此函数分析用户消息，并生成用于指导研究监督器的聚焦研究简述。
+    同时使用适当的提示和指令设置监督器的初始上下文。
     
     Args:
-        state: Current agent state containing user messages
-        config: Runtime configuration with model settings
+        state: 当前智能体状态，包含用户消息
+        config: 运行时配置，包含模型设置
         
     Returns:
-        Command to proceed to research supervisor with initialized context
+        Command，用于携带已初始化的上下文继续执行研究监督器
     """
-    # Step 1: Set up the research model for structured output
+    # 步骤 1：设置研究模型以生成结构化输出
     configurable = Configuration.from_runnable_config(config)
     research_model_config = {
         "model": configurable.research_model,
@@ -138,7 +137,7 @@ async def write_research_brief(state: AgentState, config: RunnableConfig) -> Com
         "tags": ["langsmith:nostream"]
     }
     
-    # Configure model for structured research question generation
+    # 配置模型以生成结构化研究问题
     research_model = (
         configurable_model
         .with_structured_output(ResearchQuestion)
@@ -146,14 +145,14 @@ async def write_research_brief(state: AgentState, config: RunnableConfig) -> Com
         .with_config(research_model_config)
     )
     
-    # Step 2: Generate structured research brief from user messages
+    # 步骤 2：根据用户消息生成结构化研究简述
     prompt_content = transform_messages_into_research_topic_prompt.format(
         messages=get_buffer_string(state.get("messages", [])),
         date=get_today_str()
     )
     response = await research_model.ainvoke([HumanMessage(content=prompt_content)])
     
-    # Step 3: Initialize supervisor with research brief and instructions
+    # 步骤 3：使用研究简述和指令初始化监督器
     supervisor_system_prompt = lead_researcher_prompt.format(
         date=get_today_str(),
         max_concurrent_research_units=configurable.max_concurrent_research_units,
@@ -176,20 +175,20 @@ async def write_research_brief(state: AgentState, config: RunnableConfig) -> Com
 
 
 async def supervisor(state: SupervisorState, config: RunnableConfig) -> Command[Literal["supervisor_tools"]]:
-    """Lead research supervisor that plans research strategy and delegates to researchers.
+    """担任首席研究监督器，规划研究策略并将任务分派给研究员。
     
-    The supervisor analyzes the research brief and decides how to break down the research
-    into manageable tasks. It can use think_tool for strategic planning, ConductResearch
-    to delegate tasks to sub-researchers, or ResearchComplete when satisfied with findings.
+    监督器分析研究简述，并决定如何将研究拆分为可管理的任务。它可以使用 think_tool
+    制定策略、使用 ConductResearch 将任务分派给子研究员，或在对研究结果满意时调用
+    ResearchComplete。
     
     Args:
-        state: Current supervisor state with messages and research context
-        config: Runtime configuration with model settings
+        state: 当前监督器状态，包含消息和研究上下文
+        config: 运行时配置，包含模型设置
         
     Returns:
-        Command to proceed to supervisor_tools for tool execution
+        Command，用于继续执行 supervisor_tools 以调用工具
     """
-    # Step 1: Configure the supervisor model with available tools
+    # 步骤 1：为监督器模型配置可用工具
     configurable = Configuration.from_runnable_config(config)
     research_model_config = {
         "model": configurable.research_model,
@@ -198,10 +197,10 @@ async def supervisor(state: SupervisorState, config: RunnableConfig) -> Command[
         "tags": ["langsmith:nostream"]
     }
     
-    # Available tools: research delegation, completion signaling, and strategic thinking
+    # 可用工具：研究任务分派、完成状态通知和策略思考
     lead_researcher_tools = [ConductResearch, ResearchComplete, think_tool]
     
-    # Configure model with tools, retry logic, and model settings
+    # 配置模型工具、重试逻辑和模型设置
     research_model = (
         configurable_model
         .bind_tools(lead_researcher_tools)
@@ -209,11 +208,11 @@ async def supervisor(state: SupervisorState, config: RunnableConfig) -> Command[
         .with_config(research_model_config)
     )
     
-    # Step 2: Generate supervisor response based on current context
+    # 步骤 2：根据当前上下文生成监督器响应
     supervisor_messages = state.get("supervisor_messages", [])
     response = await research_model.ainvoke(supervisor_messages)
     
-    # Step 3: Update state and proceed to tool execution
+    # 步骤 3：更新状态并继续执行工具
     return Command(
         goto="supervisor_tools",
         update={
@@ -223,27 +222,27 @@ async def supervisor(state: SupervisorState, config: RunnableConfig) -> Command[
     )
 
 async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Command[Literal["supervisor", "__end__"]]:
-    """Execute tools called by the supervisor, including research delegation and strategic thinking.
+    """执行监督器调用的工具，包括研究任务分派和策略思考。
     
-    This function handles three types of supervisor tool calls:
-    1. think_tool - Strategic reflection that continues the conversation
-    2. ConductResearch - Delegates research tasks to sub-researchers
-    3. ResearchComplete - Signals completion of research phase
+    此函数处理三种监督器工具调用：
+    1. think_tool - 策略性反思，并继续对话
+    2. ConductResearch - 将研究任务分派给子研究员
+    3. ResearchComplete - 指示研究阶段已完成
     
     Args:
-        state: Current supervisor state with messages and iteration count
-        config: Runtime configuration with research limits and model settings
+        state: 当前监督器状态，包含消息和迭代次数
+        config: 运行时配置，包含研究限制和模型设置
         
     Returns:
-        Command to either continue supervision loop or end research phase
+        Command，用于继续监督循环或结束研究阶段
     """
-    # Step 1: Extract current state and check exit conditions
+    # 步骤 1：提取当前状态并检查退出条件
     configurable = Configuration.from_runnable_config(config)
     supervisor_messages = state.get("supervisor_messages", [])
     research_iterations = state.get("research_iterations", 0)
     most_recent_message = supervisor_messages[-1]
     
-    # Define exit criteria for research phase
+    # 定义研究阶段的退出条件
     exceeded_allowed_iterations = research_iterations > configurable.max_researcher_iterations
     no_tool_calls = not most_recent_message.tool_calls
     research_complete_tool_call = any(
@@ -251,7 +250,7 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
         for tool_call in most_recent_message.tool_calls
     )
     
-    # Exit if any termination condition is met
+    # 满足任一终止条件时退出
     if exceeded_allowed_iterations or no_tool_calls or research_complete_tool_call:
         return Command(
             goto=END,
@@ -261,11 +260,11 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
             }
         )
     
-    # Step 2: Process all tool calls together (both think_tool and ConductResearch)
+    # 步骤 2：统一处理所有工具调用（think_tool 和 ConductResearch）
     all_tool_messages = []
     update_payload = {"supervisor_messages": []}
     
-    # Handle think_tool calls (strategic reflection)
+    # 处理 think_tool 调用（策略性反思）
     think_tool_calls = [
         tool_call for tool_call in most_recent_message.tool_calls 
         if tool_call["name"] == "think_tool"
@@ -279,7 +278,7 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
             tool_call_id=tool_call["id"]
         ))
     
-    # Handle ConductResearch calls (research delegation)
+    # 处理 ConductResearch 调用（分派研究任务）
     conduct_research_calls = [
         tool_call for tool_call in most_recent_message.tool_calls 
         if tool_call["name"] == "ConductResearch"
@@ -287,11 +286,11 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
     
     if conduct_research_calls:
         try:
-            # Limit concurrent research units to prevent resource exhaustion
+            # 限制并发研究单元数量，以避免资源耗尽
             allowed_conduct_research_calls = conduct_research_calls[:configurable.max_concurrent_research_units]
             overflow_conduct_research_calls = conduct_research_calls[configurable.max_concurrent_research_units:]
             
-            # Execute research tasks in parallel
+            # 并行执行研究任务
             research_tasks = [
                 researcher_subgraph.ainvoke({
                     "researcher_messages": [
@@ -304,7 +303,7 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
             
             tool_results = await asyncio.gather(*research_tasks)
             
-            # Create tool messages with research results
+            # 根据研究结果创建工具消息
             for observation, tool_call in zip(tool_results, allowed_conduct_research_calls):
                 all_tool_messages.append(ToolMessage(
                     content=observation.get("compressed_research", "Error synthesizing research report: Maximum retries exceeded"),
@@ -312,7 +311,7 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
                     tool_call_id=tool_call["id"]
                 ))
             
-            # Handle overflow research calls with error messages
+            # 对超出限制的研究调用返回错误消息
             for overflow_call in overflow_conduct_research_calls:
                 all_tool_messages.append(ToolMessage(
                     content=f"Error: Did not run this research as you have already exceeded the maximum number of concurrent research units. Please try again with {configurable.max_concurrent_research_units} or fewer research units.",
@@ -320,7 +319,7 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
                     tool_call_id=overflow_call["id"]
                 ))
             
-            # Aggregate raw notes from all research results
+            # 汇总所有研究结果中的原始笔记
             raw_notes_concat = "\n".join([
                 "\n".join(observation.get("raw_notes", [])) 
                 for observation in tool_results
@@ -330,9 +329,9 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
                 update_payload["raw_notes"] = [raw_notes_concat]
                 
         except Exception as e:
-            # Handle research execution errors
+            # 处理研究执行错误
             if is_token_limit_exceeded(e, configurable.research_model) or True:
-                # Token limit exceeded or other error - end research phase
+                # 超出 token 限制或发生其他错误 - 结束研究阶段
                 return Command(
                     goto=END,
                     update={
@@ -341,46 +340,45 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
                     }
                 )
     
-    # Step 3: Return command with all tool results
+    # 步骤 3：返回包含所有工具结果的命令
     update_payload["supervisor_messages"] = all_tool_messages
     return Command(
         goto="supervisor",
         update=update_payload
     ) 
 
-# Supervisor Subgraph Construction
-# Creates the supervisor workflow that manages research delegation and coordination
+# 监督器子图构建
+# 创建用于管理研究任务分派和协调的监督器工作流
 supervisor_builder = StateGraph(SupervisorState, config_schema=Configuration)
 
-# Add supervisor nodes for research management
-supervisor_builder.add_node("supervisor", supervisor)           # Main supervisor logic
-supervisor_builder.add_node("supervisor_tools", supervisor_tools)  # Tool execution handler
+# 添加用于研究管理的监督器节点
+supervisor_builder.add_node("supervisor", supervisor)           # 监督器主逻辑
+supervisor_builder.add_node("supervisor_tools", supervisor_tools)  # 工具执行处理程序
 
-# Define supervisor workflow edges
-supervisor_builder.add_edge(START, "supervisor")  # Entry point to supervisor
+# 定义监督器工作流边
+supervisor_builder.add_edge(START, "supervisor")  # 监督器入口点
 
-# Compile supervisor subgraph for use in main workflow
+# 编译监督器子图，供主工作流使用
 supervisor_subgraph = supervisor_builder.compile()
 
 async def researcher(state: ResearcherState, config: RunnableConfig) -> Command[Literal["researcher_tools"]]:
-    """Individual researcher that conducts focused research on specific topics.
+    """针对特定主题开展聚焦研究的研究员。
     
-    This researcher is given a specific research topic by the supervisor and uses
-    available tools (search, think_tool, MCP tools) to gather comprehensive information.
-    It can use think_tool for strategic planning between searches.
+    此研究员接收监督器分配的特定研究主题，并使用可用工具（搜索、think_tool、MCP 工具）
+    收集全面信息。它可以在搜索之间使用 think_tool 制定策略。
     
     Args:
-        state: Current researcher state with messages and topic context
-        config: Runtime configuration with model settings and tool availability
+        state: 当前研究员状态，包含消息和主题上下文
+        config: 运行时配置，包含模型设置和可用工具
         
     Returns:
-        Command to proceed to researcher_tools for tool execution
+        Command，用于继续执行 researcher_tools 以调用工具
     """
-    # Step 1: Load configuration and validate tool availability
+    # 步骤 1：加载配置并验证工具可用性
     configurable = Configuration.from_runnable_config(config)
     researcher_messages = state.get("researcher_messages", [])
     
-    # Get all available research tools (search, MCP, think_tool)
+    # 获取所有可用的研究工具（搜索、MCP、think_tool）
     tools = await get_all_tools(config)
     if len(tools) == 0:
         raise ValueError(
@@ -388,7 +386,7 @@ async def researcher(state: ResearcherState, config: RunnableConfig) -> Command[
             "search API or add MCP tools to your configuration."
         )
     
-    # Step 2: Configure the researcher model with tools
+    # 步骤 2：为研究员模型配置工具
     research_model_config = {
         "model": configurable.research_model,
         "max_tokens": configurable.research_model_max_tokens,
@@ -396,13 +394,13 @@ async def researcher(state: ResearcherState, config: RunnableConfig) -> Command[
         "tags": ["langsmith:nostream"]
     }
     
-    # Prepare system prompt with MCP context if available
+    # 如果有 MCP 上下文，则将其加入系统提示
     researcher_prompt = research_system_prompt.format(
         mcp_prompt=configurable.mcp_prompt or "", 
         date=get_today_str()
     )
     
-    # Configure model with tools, retry logic, and settings
+    # 配置模型工具、重试逻辑和其他设置
     research_model = (
         configurable_model
         .bind_tools(tools)
@@ -410,11 +408,11 @@ async def researcher(state: ResearcherState, config: RunnableConfig) -> Command[
         .with_config(research_model_config)
     )
     
-    # Step 3: Generate researcher response with system context
+    # 步骤 3：结合系统上下文生成研究员响应
     messages = [SystemMessage(content=researcher_prompt)] + researcher_messages
     response = await research_model.ainvoke(messages)
     
-    # Step 4: Update state and proceed to tool execution
+    # 步骤 4：更新状态并继续执行工具
     return Command(
         goto="researcher_tools",
         update={
@@ -423,9 +421,9 @@ async def researcher(state: ResearcherState, config: RunnableConfig) -> Command[
         }
     )
 
-# Tool Execution Helper Function
+# 工具执行辅助函数
 async def execute_tool_safely(tool, args, config):
-    """Safely execute a tool with error handling."""
+    """安全地执行工具并处理错误。"""
     try:
         return await tool.ainvoke(args, config)
     except Exception as e:
@@ -433,27 +431,27 @@ async def execute_tool_safely(tool, args, config):
 
 
 async def researcher_tools(state: ResearcherState, config: RunnableConfig) -> Command[Literal["researcher", "compress_research"]]:
-    """Execute tools called by the researcher, including search tools and strategic thinking.
+    """执行研究员调用的工具，包括搜索工具和策略思考。
     
-    This function handles various types of researcher tool calls:
-    1. think_tool - Strategic reflection that continues the research conversation
-    2. Search tools (tavily_search, web_search) - Information gathering
-    3. MCP tools - External tool integrations
-    4. ResearchComplete - Signals completion of individual research task
+    此函数处理多种研究员工具调用：
+    1. think_tool - 策略性反思，并继续研究对话
+    2. 搜索工具（tavily_search、web_search）- 收集信息
+    3. MCP 工具 - 外部工具集成
+    4. ResearchComplete - 指示单项研究任务已完成
     
     Args:
-        state: Current researcher state with messages and iteration count
-        config: Runtime configuration with research limits and tool settings
+        state: 当前研究员状态，包含消息和迭代次数
+        config: 运行时配置，包含研究限制和工具设置
         
     Returns:
-        Command to either continue research loop or proceed to compression
+        Command，用于继续研究循环或进入压缩阶段
     """
-    # Step 1: Extract current state and check early exit conditions
+    # 步骤 1：提取当前状态并检查提前退出条件
     configurable = Configuration.from_runnable_config(config)
     researcher_messages = state.get("researcher_messages", [])
     most_recent_message = researcher_messages[-1]
     
-    # Early exit if no tool calls were made (including native web search)
+    # 如果没有进行工具调用（包括原生网络搜索），则提前退出
     has_tool_calls = bool(most_recent_message.tool_calls)
     has_native_search = (
         openai_websearch_called(most_recent_message) or 
@@ -463,14 +461,14 @@ async def researcher_tools(state: ResearcherState, config: RunnableConfig) -> Co
     if not has_tool_calls and not has_native_search:
         return Command(goto="compress_research")
     
-    # Step 2: Handle other tool calls (search, MCP tools, etc.)
+    # 步骤 2：处理其他工具调用（搜索、MCP 工具等）
     tools = await get_all_tools(config)
     tools_by_name = {
         tool.name if hasattr(tool, "name") else tool.get("name", "web_search"): tool 
         for tool in tools
     }
     
-    # Execute all tool calls in parallel
+    # 并行执行所有工具调用
     tool_calls = most_recent_message.tool_calls
     tool_execution_tasks = [
         execute_tool_safely(tools_by_name[tool_call["name"]], tool_call["args"], config) 
@@ -478,7 +476,7 @@ async def researcher_tools(state: ResearcherState, config: RunnableConfig) -> Co
     ]
     observations = await asyncio.gather(*tool_execution_tasks)
     
-    # Create tool messages from execution results
+    # 根据执行结果创建工具消息
     tool_outputs = [
         ToolMessage(
             content=observation,
@@ -488,7 +486,7 @@ async def researcher_tools(state: ResearcherState, config: RunnableConfig) -> Co
         for observation, tool_call in zip(observations, tool_calls)
     ]
     
-    # Step 3: Check late exit conditions (after processing tools)
+    # 步骤 3：检查后续退出条件（处理工具后）
     exceeded_iterations = state.get("tool_call_iterations", 0) >= configurable.max_react_tool_calls
     research_complete_called = any(
         tool_call["name"] == "ResearchComplete" 
@@ -496,33 +494,32 @@ async def researcher_tools(state: ResearcherState, config: RunnableConfig) -> Co
     )
     
     if exceeded_iterations or research_complete_called:
-        # End research and proceed to compression
+        # 结束研究并继续压缩
         return Command(
             goto="compress_research",
             update={"researcher_messages": tool_outputs}
         )
     
-    # Continue research loop with tool results
+    # 使用工具结果继续研究循环
     return Command(
         goto="researcher",
         update={"researcher_messages": tool_outputs}
     )
 
 async def compress_research(state: ResearcherState, config: RunnableConfig):
-    """Compress and synthesize research findings into a concise, structured summary.
+    """压缩并综合研究发现，生成简洁、结构化的摘要。
     
-    This function takes all the research findings, tool outputs, and AI messages from
-    a researcher's work and distills them into a clean, comprehensive summary while
-    preserving all important information and findings.
+    此函数汇总研究员工作中的所有研究发现、工具输出和 AI 消息，
+    提炼为清晰、全面的摘要，同时保留所有重要信息和发现。
     
     Args:
-        state: Current researcher state with accumulated research messages
-        config: Runtime configuration with compression model settings
+        state: 当前研究员状态，包含累积的研究消息
+        config: 运行时配置，包含压缩模型设置
         
     Returns:
-        Dictionary containing compressed research summary and raw notes
+        Dictionary，包含压缩后的研究摘要和原始笔记
     """
-    # Step 1: Configure the compression model
+    # 步骤 1：配置压缩模型
     configurable = Configuration.from_runnable_config(config)
     synthesizer_model = configurable_model.with_config({
         "model": configurable.compression_model,
@@ -531,32 +528,32 @@ async def compress_research(state: ResearcherState, config: RunnableConfig):
         "tags": ["langsmith:nostream"]
     })
     
-    # Step 2: Prepare messages for compression
+    # 步骤 2：准备要压缩的消息
     researcher_messages = state.get("researcher_messages", [])
     
-    # Add instruction to switch from research mode to compression mode
+    # 添加指令，将流程从研究模式切换到压缩模式
     researcher_messages.append(HumanMessage(content=compress_research_simple_human_message))
     
-    # Step 3: Attempt compression with retry logic for token limit issues
+    # 步骤 3：尝试压缩，并在超出 token 限制时重试
     synthesis_attempts = 0
     max_attempts = 3
     
     while synthesis_attempts < max_attempts:
         try:
-            # Create system prompt focused on compression task
+            # 创建专注于压缩任务的系统提示
             compression_prompt = compress_research_system_prompt.format(date=get_today_str())
             messages = [SystemMessage(content=compression_prompt)] + researcher_messages
             
-            # Execute compression
+            # 执行压缩
             response = await synthesizer_model.ainvoke(messages)
             
-            # Extract raw notes from all tool and AI messages
+            # 从所有工具和 AI 消息中提取原始笔记
             raw_notes_content = "\n".join([
                 str(message.content) 
                 for message in filter_messages(researcher_messages, include_types=["tool", "ai"])
             ])
             
-            # Return successful compression result
+            # 返回成功的压缩结果
             return {
                 "compressed_research": str(response.content),
                 "raw_notes": [raw_notes_content]
@@ -565,15 +562,15 @@ async def compress_research(state: ResearcherState, config: RunnableConfig):
         except Exception as e:
             synthesis_attempts += 1
             
-            # Handle token limit exceeded by removing older messages
+            # 删除较早的消息以处理 token 超限
             if is_token_limit_exceeded(e, configurable.research_model):
                 researcher_messages = remove_up_to_last_ai_message(researcher_messages)
                 continue
             
-            # For other errors, continue retrying
+            # 对于其他错误，继续重试
             continue
     
-    # Step 4: Return error result if all attempts failed
+    # 步骤 4：所有尝试均失败时返回错误结果
     raw_notes_content = "\n".join([
         str(message.content) 
         for message in filter_messages(researcher_messages, include_types=["tool", "ai"])
@@ -584,45 +581,42 @@ async def compress_research(state: ResearcherState, config: RunnableConfig):
         "raw_notes": [raw_notes_content]
     }
 
-# Researcher Subgraph Construction
-# Creates individual researcher workflow for conducting focused research on specific topics
+# 研究员子图构建
+# 创建研究员工作流，以针对特定主题开展聚焦研究
 researcher_builder = StateGraph(
     ResearcherState, 
     output=ResearcherOutputState, 
     config_schema=Configuration
 )
 
-# Add researcher nodes for research execution and compression
-researcher_builder.add_node("researcher", researcher)                 # Main researcher logic
-researcher_builder.add_node("researcher_tools", researcher_tools)     # Tool execution handler
-researcher_builder.add_node("compress_research", compress_research)   # Research compression
-
-# Define researcher workflow edges
-researcher_builder.add_edge(START, "researcher")           # Entry point to researcher
-researcher_builder.add_edge("compress_research", END)      # Exit point after compression
-
-# Compile researcher subgraph for parallel execution by supervisor
+# 添加用于执行研究和压缩的研究员节点
+researcher_builder.add_node("researcher", researcher)                 # 研究员主逻辑
+researcher_builder.add_node("researcher_tools", researcher_tools)     # 工具执行处理程序
+researcher_builder.add_node("compress_research", compress_research)   # 研究压缩
+# 定义研究员工作流边
+researcher_builder.add_edge(START, "researcher")           # 研究员入口点
+researcher_builder.add_edge("compress_research", END)      # 压缩后的出口点
+# 编译研究员子图，供监督器并行执行
 researcher_subgraph = researcher_builder.compile()
 
 async def final_report_generation(state: AgentState, config: RunnableConfig):
-    """Generate the final comprehensive research report with retry logic for token limits.
+    """生成最终的综合研究报告，并在超出 token 限制时进行重试。
     
-    This function takes all collected research findings and synthesizes them into a 
-    well-structured, comprehensive final report using the configured report generation model.
+    此函数使用已配置的报告生成模型，将收集到的所有研究发现综合为结构清晰、内容全面的最终报告。
     
     Args:
-        state: Agent state containing research findings and context
-        config: Runtime configuration with model settings and API keys
+        state: 智能体状态，包含研究发现和上下文
+        config: 运行时配置，包含模型设置和 API 密钥
         
     Returns:
-        Dictionary containing the final report and cleared state
+        Dictionary，包含最终报告和已清理的状态
     """
-    # Step 1: Extract research findings and prepare state cleanup
+    # 步骤 1：提取研究发现并准备清理状态
     notes = state.get("notes", [])
     cleared_state = {"notes": {"type": "override", "value": []}}
     findings = "\n".join(notes)
     
-    # Step 2: Configure the final report generation model
+    # 步骤 2：配置最终报告生成模型
     configurable = Configuration.from_runnable_config(config)
     writer_model_config = {
         "model": configurable.final_report_model,
@@ -631,14 +625,14 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
         "tags": ["langsmith:nostream"]
     }
     
-    # Step 3: Attempt report generation with token limit retry logic
+    # 步骤 3：生成报告，并在超出 token 限制时重试
     max_retries = 3
     current_retry = 0
     findings_token_limit = None
     
     while current_retry <= max_retries:
         try:
-            # Create comprehensive prompt with all research context
+            # 创建包含所有研究上下文的综合提示
             final_report_prompt = final_report_generation_prompt.format(
                 research_brief=state.get("research_brief", ""),
                 messages=get_buffer_string(state.get("messages", [])),
@@ -646,12 +640,12 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
                 date=get_today_str()
             )
             
-            # Generate the final report
+            # 生成最终报告
             final_report = await configurable_model.with_config(writer_model_config).ainvoke([
                 HumanMessage(content=final_report_prompt)
             ])
             
-            # Return successful report generation
+            # 返回成功生成的报告
             return {
                 "final_report": final_report.content, 
                 "messages": [final_report],
@@ -659,12 +653,12 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
             }
             
         except Exception as e:
-            # Handle token limit exceeded errors with progressive truncation
+            # 通过逐步截断处理 token 超限错误
             if is_token_limit_exceeded(e, configurable.final_report_model):
                 current_retry += 1
                 
                 if current_retry == 1:
-                    # First retry: determine initial truncation limit
+                    # 首次重试：确定初始截断限制
                     model_token_limit = get_model_token_limit(configurable.final_report_model)
                     if not model_token_limit:
                         return {
@@ -672,48 +666,46 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
                             "messages": [AIMessage(content="Report generation failed due to token limits")],
                             **cleared_state
                         }
-                    # Use 4x token limit as character approximation for truncation
+                    # 将 token 限制的 4 倍作为截断时的字符数近似值
                     findings_token_limit = model_token_limit * 4
                 else:
-                    # Subsequent retries: reduce by 10% each time
+                    # 后续每次重试都将限制减少 10%
                     findings_token_limit = int(findings_token_limit * 0.9)
                 
-                # Truncate findings and retry
+                # 截断研究发现并重试
                 findings = findings[:findings_token_limit]
                 continue
             else:
-                # Non-token-limit error: return error immediately
+                # 非 token 超限错误：立即返回错误
                 return {
                     "final_report": f"Error generating final report: {e}",
                     "messages": [AIMessage(content="Report generation failed due to an error")],
                     **cleared_state
                 }
     
-    # Step 4: Return failure result if all retries exhausted
+    # 步骤 4：所有重试次数用尽时返回失败结果
     return {
         "final_report": "Error generating final report: Maximum retries exceeded",
         "messages": [AIMessage(content="Report generation failed after maximum retries")],
         **cleared_state
     }
 
-# Main Deep Researcher Graph Construction
-# Creates the complete deep research workflow from user input to final report
+# Deep Research 主图构建
+# 创建从用户输入到最终报告的完整深度研究工作流
 deep_researcher_builder = StateGraph(
     AgentState, 
     input=AgentInputState, 
     config_schema=Configuration
 )
 
-# Add main workflow nodes for the complete research process
-deep_researcher_builder.add_node("clarify_with_user", clarify_with_user)           # User clarification phase
-deep_researcher_builder.add_node("write_research_brief", write_research_brief)     # Research planning phase
-deep_researcher_builder.add_node("research_supervisor", supervisor_subgraph)       # Research execution phase
-deep_researcher_builder.add_node("final_report_generation", final_report_generation)  # Report generation phase
-
-# Define main workflow edges for sequential execution
-deep_researcher_builder.add_edge(START, "clarify_with_user")                       # Entry point
-deep_researcher_builder.add_edge("research_supervisor", "final_report_generation") # Research to report
-deep_researcher_builder.add_edge("final_report_generation", END)                   # Final exit point
-
-# Compile the complete deep researcher workflow
+# 添加完整研究流程的主工作流节点
+deep_researcher_builder.add_node("clarify_with_user", clarify_with_user)           # 用户澄清阶段
+deep_researcher_builder.add_node("write_research_brief", write_research_brief)     # 研究规划阶段
+deep_researcher_builder.add_node("research_supervisor", supervisor_subgraph)       # 研究执行阶段
+deep_researcher_builder.add_node("final_report_generation", final_report_generation)  # 报告生成阶段
+# 定义主工作流边以按顺序执行
+deep_researcher_builder.add_edge(START, "clarify_with_user")                       # 入口点
+deep_researcher_builder.add_edge("research_supervisor", "final_report_generation") # 从研究阶段进入报告阶段
+deep_researcher_builder.add_edge("final_report_generation", END)                   # 最终出口点
+# 编译完整的深度研究工作流
 deep_researcher = deep_researcher_builder.compile()

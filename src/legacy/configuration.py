@@ -30,8 +30,8 @@ class SearchAPI(Enum):
 
 @dataclass(kw_only=True)
 class Configuration:
-    """Configuration for the workflow/graph-based implementation (graph.py)."""
-    # Common configuration
+    """基于工作流/图的实现（graph.py）的配置。"""
+    # 通用配置
     report_structure: str = DEFAULT_REPORT_STRUCTURE
     search_api: SearchAPI = SearchAPI.TAVILY
     search_api_config: Optional[Dict[str, Any]] = None
@@ -41,9 +41,9 @@ class Configuration:
     max_structured_output_retries: int = 3
     include_source_str: bool = False
     
-    # Workflow-specific configuration
-    number_of_queries: int = 2 # Number of search queries to generate per iteration
-    max_search_depth: int = 2 # Maximum number of reflection + search iterations
+    # 工作流专用配置
+    number_of_queries: int = 2 # 每轮要生成的搜索查询数量
+    max_search_depth: int = 2 # 反思与搜索的最大迭代次数
     planner_provider: str = "anthropic"
     planner_model: str = "claude-3-7-sonnet-latest"
     planner_model_kwargs: Optional[Dict[str, Any]] = None
@@ -55,7 +55,7 @@ class Configuration:
     def from_runnable_config(
         cls, config: Optional[RunnableConfig] = None
     ) -> "Configuration":
-        """Create a Configuration instance from a RunnableConfig."""
+        """根据 RunnableConfig 创建 Configuration 实例。"""
         configurable = (
             config["configurable"] if config and "configurable" in config else {}
         )
@@ -68,8 +68,8 @@ class Configuration:
 
 @dataclass(kw_only=True)
 class MultiAgentConfiguration:
-    """Configuration for the multi-agent implementation (multi_agent.py)."""
-    # Common configuration
+    """多智能体实现（multi_agent.py）的配置。"""
+    # 通用配置
     search_api: SearchAPI = SearchAPI.TAVILY
     search_api_config: Optional[Dict[str, Any]] = None
     process_search_results: Literal["summarize", "split_and_rerank"] | None = None
@@ -77,12 +77,12 @@ class MultiAgentConfiguration:
     summarization_model: str = "gpt-4.1"
     include_source_str: bool = False
     
-    # Multi-agent specific configuration
-    number_of_queries: int = 2 # Number of search queries to generate per section
+    # 多智能体专用配置
+    number_of_queries: int = 2 # 每个章节要生成的搜索查询数量
     supervisor_model: str = "anthropic:claude-sonnet-4-20250514"
     researcher_model: str = "anthropic:claude-sonnet-4-20250514"
-    ask_for_clarification: bool = False # Whether to ask for clarification from the user
-    # MCP server configuration
+    ask_for_clarification: bool = False # 是否向用户请求澄清
+    # MCP 服务器配置
     mcp_server_config: Optional[Dict[str, Any]] = None
     mcp_prompt: Optional[str] = None
     mcp_tools_to_include: Optional[list[str]] = None
@@ -91,7 +91,7 @@ class MultiAgentConfiguration:
     def from_runnable_config(
         cls, config: Optional[RunnableConfig] = None
     ) -> "MultiAgentConfiguration":
-        """Create a MultiAgentConfiguration instance from a RunnableConfig."""
+        """根据 RunnableConfig 创建 MultiAgentConfiguration 实例。"""
         configurable = (
             config["configurable"] if config and "configurable" in config else {}
         )
@@ -102,5 +102,5 @@ class MultiAgentConfiguration:
         }
         return cls(**{k: v for k, v in values.items() if v})
 
-# Keep the old Configuration class for backward compatibility
+# 为保持向后兼容，保留旧的 Configuration 类
 Configuration = Configuration

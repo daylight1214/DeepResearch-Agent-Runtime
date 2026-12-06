@@ -116,13 +116,13 @@ multi_agent_workflow = "DR MAW - Tavily #-c6818a83"
 
 
 # evaluate_comparative(
-#     (single_agent_experiment_name, multi_agent_supervisor_experiment_name, multi_agent_workflow_experiment_name),  # Replace with the names/IDs of your experiments
+#     (single_agent_experiment_name, multi_agent_supervisor_experiment_name, multi_agent_workflow_experiment_name),  # 替换为实验名称/ID
 #     evaluators=[free_for_all_evaluator],
 #     randomize_order=True,
 # )
 
 evaluate_comparative(
-    (single_agent, multi_agent_supervisor_v2),  # Replace with the names/IDs of your experiments
+    (single_agent, multi_agent_supervisor_v2),      # 替换为实验名称/ID
     evaluators=[head_to_head_evaluator],
     randomize_order=True,
 )
