@@ -1,0 +1,26 @@
+{
+  "dataset_id": "asyncio_311_context_v1",
+  "verified_on": "2026-12-12",
+  "language": "zh-CN",
+  "provenance": "本次助手逐项依据 Python 3.11 官方文档整理的固定转述；不是网页全文或实时搜索回放，没有独立人工标注。事实与任务在实验开始前制定。",
+  "source_urls": [
+    "https://docs.python.org/3.11/library/asyncio-task.html",
+    "https://docs.python.org/3.11/library/asyncio-exceptions.html"
+  ],
+  "task": "仅依据本次提供的固定证据，用不超过500个汉字按Q1-Q8逐项说明Python 3.11的行为，并引用至少两个不同的官方页面：Q1 wait_for超时取消谁；Q2 wait_for是否保证在指定秒数内返回；Q3 timeout何时取消谁；Q4 timeout转换后的超时异常在哪里捕获；Q5 asyncio.TimeoutError与内置TimeoutError的关系；Q6 CancelledError的继承关系及清理原则；Q7 shield保护内部任务后，调用者被取消会怎样；Q8 timeout加入标准库的版本。不要补充证据未说明的版本历史或选型推荐。",
+  "facts": [
+    {"id": "K1", "question": "Q1", "group": 0, "source": 0, "anchor": "asyncio.wait_for", "statement": "wait_for 超时会请求取消被等待的任务，并抛出 TimeoutError。"},
+    {"id": "K2", "question": "Q2", "group": 0, "source": 0, "anchor": "asyncio.wait_for", "statement": "wait_for 会等待被等待对象实际完成取消，因此总等待时间可能超过设定的 timeout。"},
+    {"id": "K3", "question": "Q3", "group": 1, "source": 0, "anchor": "asyncio.timeout", "statement": "timeout 在截止时间到达时取消当前任务；不是等到正常退出代码块才取消另一个内部任务。"},
+    {"id": "K4", "question": "Q4", "group": 1, "source": 0, "anchor": "asyncio.timeout", "statement": "timeout 把自身超时引发的 CancelledError 转换为 TimeoutError，该 TimeoutError 应在上下文管理器外捕获。"},
+    {"id": "K5", "question": "Q5", "group": 2, "source": 1, "anchor": "asyncio.TimeoutError", "statement": "Python 3.11 中 asyncio.TimeoutError 是内置 TimeoutError 的别名。"},
+    {"id": "K6", "question": "Q6", "group": 2, "source": 1, "anchor": "asyncio.CancelledError", "statement": "CancelledError 自 Python 3.8 起继承 BaseException；取消时可以清理资源，通常应重新抛出该异常。"},
+    {"id": "K7", "question": "Q7", "group": 0, "source": 0, "anchor": "asyncio.shield", "statement": "shield 可以使内部任务不被调用者的取消连带取消，但调用者的 await 仍然会收到 CancelledError。"},
+    {"id": "K8", "question": "Q8", "group": 1, "source": 0, "anchor": "asyncio.timeout", "statement": "asyncio.timeout 是 Python 3.11 新加入标准库的异步上下文管理器。"}
+  ],
+  "review_policy": {
+    "labels": ["supported", "incorrect", "unsupported", "ambiguous", "missing"],
+    "manual_review_required": true,
+    "note": "引用合法、问题编号齐全或模型自评分均不能代替人工事实核对；评分同时检查该项内容对应的引用是否支持它。"
+  }
+}

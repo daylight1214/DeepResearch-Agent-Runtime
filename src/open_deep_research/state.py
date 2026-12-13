@@ -70,6 +70,7 @@ class AgentState(MessagesState):
     raw_notes: Annotated[list[str], override_reducer] = []
     notes: Annotated[list[str], override_reducer] = []
     final_report: str
+    source_urls: Annotated[list[str], override_reducer] = []
 
 class SupervisorState(TypedDict):
     """管理研究任务的监督器状态。"""
@@ -78,6 +79,7 @@ class SupervisorState(TypedDict):
     research_brief: str
     notes: Annotated[list[str], override_reducer] = []
     research_iterations: int = 0
+    source_urls: Annotated[list[str], override_reducer] = []
     raw_notes: Annotated[list[str], override_reducer] = []
 
 class ResearcherState(TypedDict):
@@ -88,9 +90,17 @@ class ResearcherState(TypedDict):
     research_topic: str
     compressed_research: str
     raw_notes: Annotated[list[str], override_reducer] = []
+    source_urls: list[str]
+    compression_attempts: int
+    compression_output_budget: int
+    compression_context: dict[str, int]
 
 class ResearcherOutputState(BaseModel):
     """各个研究员的输出状态。"""
     
     compressed_research: str
     raw_notes: Annotated[list[str], override_reducer] = []
+    source_urls: list[str] = []
+    compression_attempts: int = 0
+    compression_output_budget: int = 0
+    compression_context: dict[str, int] = Field(default_factory=dict)

@@ -1,5 +1,23 @@
 # 🔬 Open Deep Research
 
+### 本仓库二次开发进展（中文）
+
+在保留上游研究工作流的基础上，已增加 Tool Runtime 和 HTTP MCP Manager，并完成一个 DeepSeek + Tavily 真实研究基线。新增代码包含中文注释，方便学习调用链与工程边界。
+
+- [Tool Runtime 架构与边界](docs/architecture.md)
+- [工具运行时验收与开发前后对比](docs/evaluation.md)
+- [真实研究基线、失败记录与复现](docs/research_baseline.md)
+- [MCP 配置、调用链、真实 HTTP 验收与限制](docs/mcp.md)
+- [正式前后实验：改善、代价与未达标项](docs/benchmark_results.md)
+- [本轮收敛：来源约束、压缩完整性及前后验收](docs/refinement_results.md)
+- [固定资料基线：事实核对、输入Token与新发现的压缩失败](docs/context_baseline.md)
+- [压缩上下文开发：只读证据、去重、协议拒绝与真实对照](docs/compression_context.md)
+- [按原设计归位runtime/context：目录、兼容入口与等价验收](docs/context_layout.md)
+- [职责拆分后的阅读顺序、调用链与177项验收](docs/code_structure.md)
+- [累计开发进度与Git阶段保存建议](docs/git_checkpoint.md)
+
+后续 MCP 本地演示可执行 `python scripts/run_mcp_demo.py`，无需模型或外部搜索密钥；真实研究脚本 `python scripts/run_baseline.py --live` 则会产生 API 用量。以下保留上游项目介绍及默认配置说明。
+
 <img width="1388" height="298" alt="full_diagram" src="https://github.com/user-attachments/assets/12a2371b-8be2-4219-9b48-90503eb43c69" />
 
 Deep research has broken out as one of the most popular agent applications. This is a simple, configurable, fully open source deep research agent that works across many model providers, search tools, and MCP servers. It's performance is on par with many popular deep research agents ([see Deep Research Bench leaderboard](https://huggingface.co/spaces/Ayanami0730/DeepResearch-Leaderboard)).

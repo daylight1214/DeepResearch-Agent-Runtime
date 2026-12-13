@@ -1,11 +1,14 @@
 """Open Deep Research 系统的配置管理。"""
 
 import os
+import json
 from enum import Enum
 from typing import Any, List, Optional
 
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from open_deep_research.runtime.mcp.config import MCPServerConfig
+from open_deep_research.source_policy import validate_source_domains
 
 
 class SearchAPI(Enum):
@@ -37,6 +40,20 @@ class MCPConfig(BaseModel):
 
 class Configuration(BaseModel):
     """Deep Research 智能体的主配置类。"""
+
+    deepseek_thinking_enabled: bool = Field(
+        default=False, description="DeepSeek 思考模式；预算有限时关闭，避免只输出思考而没有正文",
+    )
+
+    # from_runnable_config 会自动读取同名大写环境变量；Field 约束拦截无效配置。
+    tool_timeout_seconds: float = Field(
+        default=60.0, gt=0, description="单次本地工具执行超时秒数，不包含排队时间",
+    )
+    """单次工具执行超时；不包含等待并发槽位的时间。"""
+    tool_max_concurrency: int = Field(
+        default=5, ge=1, description="单个研究员工具批次的最大并发数",
+    )
+    """单个研究员工具批次允许同时执行的工具数量。"""
     
     # 通用配置
     max_structured_output_retries: int = Field(
@@ -75,6 +92,15 @@ class Configuration(BaseModel):
         }
     )
     # 研究配置
+    search_max_queries_per_call: Optional[int] = Field(default=None, ge=1)
+    search_max_results_per_query: Optional[int] = Field(default=None, ge=1, le=10)
+    source_allowed_domains: List[str] = Field(
+        default_factory=list, description="显式允许的来源域；空列表不限制，不自动猜测官方域名",
+    )
+    source_min_citations: int = Field(default=2, ge=1)
+    report_max_cjk_chars: Optional[int] = Field(default=None, ge=1)
+    report_max_revisions: int = Field(default=2, ge=0, le=3)
+    # 默认 None 保持原行为；低预算验收可明确限制工具内的查询和网页摘要数量。
     search_api: SearchAPI = Field(
         default=SearchAPI.TAVILY,
         metadata={
@@ -190,6 +216,8 @@ class Configuration(BaseModel):
             }
         }
     )
+    compression_max_output_tokens: int = Field(default=8192, ge=1)
+    compression_max_attempts: int = Field(default=3, ge=1, le=4)
     final_report_model: str = Field(
         default="openai:gpt-4.1",
         metadata={
@@ -211,6 +239,13 @@ class Configuration(BaseModel):
         }
     )
     # MCP 服务器配置
+    mcp_servers: List[MCPServerConfig] = Field(
+        default_factory=list, description="多 MCP 服务配置；新格式 URL 是完整 endpoint，工具默认不授权",
+    )
+    mcp_discovery_timeout_seconds: float = Field(default=10.0, gt=0)
+    mcp_discovery_strict: bool = Field(
+        default=False, description="发现有错误时终止；关闭则记录状态并保留健康服务的工具",
+    )
     mcp_config: Optional[MCPConfig] = Field(
         default=None,
         optional=True,
@@ -233,6 +268,12 @@ class Configuration(BaseModel):
     )
 
 
+    @field_validator("source_allowed_domains")
+    @classmethod
+    def validate_source_policy(cls, domains):
+        """来源白名单是服务端策略，不能把路径或伪装域名当作授权 host。"""
+        return validate_source_domains(domains)
+
     @classmethod
     def from_runnable_config(
         cls, config: Optional[RunnableConfig] = None
@@ -244,6 +285,13 @@ class Configuration(BaseModel):
             field_name: os.environ.get(field_name.upper(), configurable.get(field_name))
             for field_name in field_names
         }
+        # 环境变量只能携带字符串，新格式服务列表显式以 JSON 数组解析。
+        for field in ("mcp_servers", "source_allowed_domains"):
+            if isinstance(values.get(field), str):
+                try:
+                    values[field] = json.loads(values[field])
+                except ValueError:
+                    raise ValueError(f"{field.upper()} must be a JSON array") from None
         return cls(**{k: v for k, v in values.items() if v is not None})
 
     class Config:

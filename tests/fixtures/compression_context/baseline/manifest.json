@@ -1,0 +1,11 @@
+{
+  "files": {
+    "src/open_deep_research/compression.py": "d4b9bab46755d4f8ebba90440c43815a378acc15d4a1129eaf40f4778db2261f",
+    "src/open_deep_research/deep_researcher.py": "c6c0c357ff528a9b022540d0ffef2f73ab00e9067844a2522ca7bdbdec0d7dcb"
+  },
+  "original_file_sha256": {
+    "src/open_deep_research/compression.py": "d4b9bab46755d4f8ebba90440c43815a378acc15d4a1129eaf40f4778db2261f",
+    "src/open_deep_research/deep_researcher.py": "37445fe0997cda5b999fd6a64d30325e6929b6f249b654fe1ac8e71e0f6589ab"
+  },
+  "scope": "portable test fixture: frozen helper and exact legacy node excerpt; original full snapshot has 22 files"
+}

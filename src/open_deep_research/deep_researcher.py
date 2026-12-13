@@ -1,6 +1,7 @@
 """Deep Research 智能体的 LangGraph 主实现。"""
 
 import asyncio
+import re
 from typing import Literal
 
 from langchain.chat_models import init_chat_model
@@ -19,10 +20,15 @@ from langgraph.types import Command
 from open_deep_research.configuration import (
     Configuration,
 )
+from open_deep_research.structured_output import with_validated_structured_output
+from open_deep_research.runtime import ToolRuntime
+from open_deep_research.model_options import model_options
+from open_deep_research.runtime.context import (
+    compress_with_budget, CompressionIncompleteError, prepare_compression_context,
+)
+from open_deep_research.source_policy import source_urls_from_messages, is_allowed_source_url, report_source_check
 from open_deep_research.prompts import (
     clarify_with_user_instructions,
-    compress_research_simple_human_message,
-    compress_research_system_prompt,
     final_report_generation_prompt,
     lead_researcher_prompt,
     research_system_prompt,
@@ -39,22 +45,15 @@ from open_deep_research.state import (
     ResearchQuestion,
     SupervisorState,
 )
-from open_deep_research.utils import (
-    anthropic_websearch_called,
-    get_all_tools,
-    get_api_key_for_model,
-    get_model_token_limit,
-    get_notes_from_tool_calls,
-    get_today_str,
-    is_token_limit_exceeded,
-    openai_websearch_called,
-    remove_up_to_last_ai_message,
-    think_tool,
-)
+# 辅助能力按职责导入，主文件继续保留节点与路由这条阅读主线。
+from open_deep_research.runtime.tools.search import anthropic_websearch_called, openai_websearch_called
+from open_deep_research.runtime.tools.catalog import get_all_tools, think_tool
+from open_deep_research.model_utils import get_api_key_for_model, get_model_token_limit, is_token_limit_exceeded
+from open_deep_research.message_utils import get_notes_from_tool_calls, get_today_str, remove_up_to_last_ai_message
 
 # 初始化可配置模型，供智能体整个流程使用
 configurable_model = init_chat_model(
-    configurable_fields=("model", "max_tokens", "api_key"),
+    configurable_fields=("model", "max_tokens", "api_key", "extra_body"),
 )
 
 async def clarify_with_user(state: AgentState, config: RunnableConfig) -> Command[Literal["write_research_brief", "__end__"]]:
@@ -79,6 +78,7 @@ async def clarify_with_user(state: AgentState, config: RunnableConfig) -> Comman
     # 步骤 2：准备模型以进行结构化澄清分析
     messages = state["messages"]
     model_config = {
+        **model_options(configurable.research_model, configurable.deepseek_thinking_enabled),
         "model": configurable.research_model,
         "max_tokens": configurable.research_model_max_tokens,
         "api_key": get_api_key_for_model(configurable.research_model, config),
@@ -87,9 +87,10 @@ async def clarify_with_user(state: AgentState, config: RunnableConfig) -> Comman
     
     # 配置模型的结构化输出和重试逻辑
     clarification_model = (
-        configurable_model
-        .with_structured_output(ClarifyWithUser)
-        .with_retry(stop_after_attempt=configurable.max_structured_output_retries)
+        with_validated_structured_output(
+            configurable_model, ClarifyWithUser,
+            max_attempts=configurable.max_structured_output_retries,
+        )
         .with_config(model_config)
     )
     
@@ -131,6 +132,7 @@ async def write_research_brief(state: AgentState, config: RunnableConfig) -> Com
     # 步骤 1：设置研究模型以生成结构化输出
     configurable = Configuration.from_runnable_config(config)
     research_model_config = {
+        **model_options(configurable.research_model, configurable.deepseek_thinking_enabled),
         "model": configurable.research_model,
         "max_tokens": configurable.research_model_max_tokens,
         "api_key": get_api_key_for_model(configurable.research_model, config),
@@ -139,9 +141,10 @@ async def write_research_brief(state: AgentState, config: RunnableConfig) -> Com
     
     # 配置模型以生成结构化研究问题
     research_model = (
-        configurable_model
-        .with_structured_output(ResearchQuestion)
-        .with_retry(stop_after_attempt=configurable.max_structured_output_retries)
+        with_validated_structured_output(
+            configurable_model, ResearchQuestion,
+            max_attempts=configurable.max_structured_output_retries,
+        )
         .with_config(research_model_config)
     )
     
@@ -162,6 +165,8 @@ async def write_research_brief(state: AgentState, config: RunnableConfig) -> Com
     return Command(
         goto="research_supervisor", 
         update={
+            # 新研究重新建立来源账本，不把上一任务的引用当成本次检索证据。
+            "source_urls": {"type": "override", "value": []},
             "research_brief": response.research_brief,
             "supervisor_messages": {
                 "type": "override",
@@ -191,6 +196,7 @@ async def supervisor(state: SupervisorState, config: RunnableConfig) -> Command[
     # 步骤 1：为监督器模型配置可用工具
     configurable = Configuration.from_runnable_config(config)
     research_model_config = {
+        **model_options(configurable.research_model, configurable.deepseek_thinking_enabled),
         "model": configurable.research_model,
         "max_tokens": configurable.research_model_max_tokens,
         "api_key": get_api_key_for_model(configurable.research_model, config),
@@ -320,6 +326,7 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
                 ))
             
             # 汇总所有研究结果中的原始笔记
+            update_payload["source_urls"] = [url for observation in tool_results for url in observation.get("source_urls", [])]
             raw_notes_concat = "\n".join([
                 "\n".join(observation.get("raw_notes", [])) 
                 for observation in tool_results
@@ -328,6 +335,9 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
             if raw_notes_concat:
                 update_payload["raw_notes"] = [raw_notes_concat]
                 
+        except CompressionIncompleteError:
+            # 压缩不完整是明确失败，不能被旧兜底吞掉后继续写看似完整的报告。
+            raise
         except Exception as e:
             # 处理研究执行错误
             if is_token_limit_exceeded(e, configurable.research_model) or True:
@@ -388,6 +398,7 @@ async def researcher(state: ResearcherState, config: RunnableConfig) -> Command[
     
     # 步骤 2：为研究员模型配置工具
     research_model_config = {
+        **model_options(configurable.research_model, configurable.deepseek_thinking_enabled),
         "model": configurable.research_model,
         "max_tokens": configurable.research_model_max_tokens,
         "api_key": get_api_key_for_model(configurable.research_model, config),
@@ -399,6 +410,12 @@ async def researcher(state: ResearcherState, config: RunnableConfig) -> Command[
         mcp_prompt=configurable.mcp_prompt or "", 
         date=get_today_str()
     )
+    if configurable.source_allowed_domains:
+        researcher_prompt += (
+            "\n本任务仅允许以下来源域及其子域：" + ", ".join(configurable.source_allowed_domains)
+            + f"。至少收集{configurable.source_min_citations}个不同页面，同页不同锚点不算不同来源。"
+            "搜索结果会被服务端过滤；找不到时调整查询，不要编造链接。"
+        )
     
     # 配置模型工具、重试逻辑和其他设置
     research_model = (
@@ -420,15 +437,6 @@ async def researcher(state: ResearcherState, config: RunnableConfig) -> Command[
             "tool_call_iterations": state.get("tool_call_iterations", 0) + 1
         }
     )
-
-# 工具执行辅助函数
-async def execute_tool_safely(tool, args, config):
-    """安全地执行工具并处理错误。"""
-    try:
-        return await tool.ainvoke(args, config)
-    except Exception as e:
-        return f"Error executing tool: {str(e)}"
-
 
 async def researcher_tools(state: ResearcherState, config: RunnableConfig) -> Command[Literal["researcher", "compress_research"]]:
     """执行研究员调用的工具，包括搜索工具和策略思考。
@@ -463,28 +471,20 @@ async def researcher_tools(state: ResearcherState, config: RunnableConfig) -> Co
     
     # 步骤 2：处理其他工具调用（搜索、MCP 工具等）
     tools = await get_all_tools(config)
-    tools_by_name = {
-        tool.name if hasattr(tool, "name") else tool.get("name", "web_search"): tool 
-        for tool in tools
-    }
+    # 每次节点调用创建批内 Runtime；不是所有研究员共享的全局限流器。
+    runtime = ToolRuntime(
+        tools, timeout_seconds=configurable.tool_timeout_seconds,
+        max_concurrency=configurable.tool_max_concurrency,
+    )
     
     # 并行执行所有工具调用
     tool_calls = most_recent_message.tool_calls
-    tool_execution_tasks = [
-        execute_tool_safely(tools_by_name[tool_call["name"]], tool_call["args"], config) 
-        for tool_call in tool_calls
-    ]
-    observations = await asyncio.gather(*tool_execution_tasks)
+    # 普通工具错误作为结果返回，不因一个未知名称丢掉同批正常工具的结果。
+    results = await runtime.execute_many(tool_calls, config)
     
     # 根据执行结果创建工具消息
-    tool_outputs = [
-        ToolMessage(
-            content=observation,
-            name=tool_call["name"],
-            tool_call_id=tool_call["id"]
-        ) 
-        for observation, tool_call in zip(observations, tool_calls)
-    ]
+    # 保留 tool_call_id 与原提交顺序，模型才能将每条观察匹配到对应调用。
+    tool_outputs = [result.to_message() for result in results]
     
     # 步骤 3：检查后续退出条件（处理工具后）
     exceeded_iterations = state.get("tool_call_iterations", 0) >= configurable.max_react_tool_calls
@@ -507,78 +507,39 @@ async def researcher_tools(state: ResearcherState, config: RunnableConfig) -> Co
     )
 
 async def compress_research(state: ResearcherState, config: RunnableConfig):
-    """压缩并综合研究发现，生成简洁、结构化的摘要。
-    
-    此函数汇总研究员工作中的所有研究发现、工具输出和 AI 消息，
-    提炼为清晰、全面的摘要，同时保留所有重要信息和发现。
-    
-    Args:
-        state: 当前研究员状态，包含累积的研究消息
-        config: 运行时配置，包含压缩模型设置
-        
-    Returns:
-        Dictionary，包含压缩后的研究摘要和原始笔记
-    """
-    # 步骤 1：配置压缩模型
+    """生成完整的紧凑笔记，并将真实工具来源作为独立状态交给上游。"""
     configurable = Configuration.from_runnable_config(config)
-    synthesizer_model = configurable_model.with_config({
-        "model": configurable.compression_model,
-        "max_tokens": configurable.compression_model_max_tokens,
-        "api_key": get_api_key_for_model(configurable.compression_model, config),
-        "tags": ["langsmith:nostream"]
-    })
-    
-    # 步骤 2：准备要压缩的消息
     researcher_messages = state.get("researcher_messages", [])
-    
-    # 添加指令，将流程从研究模式切换到压缩模式
-    researcher_messages.append(HumanMessage(content=compress_research_simple_human_message))
-    
-    # 步骤 3：尝试压缩，并在超出 token 限制时重试
-    synthesis_attempts = 0
-    max_attempts = 3
-    
-    while synthesis_attempts < max_attempts:
-        try:
-            # 创建专注于压缩任务的系统提示
-            compression_prompt = compress_research_system_prompt.format(date=get_today_str())
-            messages = [SystemMessage(content=compression_prompt)] + researcher_messages
-            
-            # 执行压缩
-            response = await synthesizer_model.ainvoke(messages)
-            
-            # 从所有工具和 AI 消息中提取原始笔记
-            raw_notes_content = "\n".join([
-                str(message.content) 
-                for message in filter_messages(researcher_messages, include_types=["tool", "ai"])
-            ])
-            
-            # 返回成功的压缩结果
-            return {
-                "compressed_research": str(response.content),
-                "raw_notes": [raw_notes_content]
-            }
-            
-        except Exception as e:
-            synthesis_attempts += 1
-            
-            # 删除较早的消息以处理 token 超限
-            if is_token_limit_exceeded(e, configurable.research_model):
-                researcher_messages = remove_up_to_last_ai_message(researcher_messages)
-                continue
-            
-            # 对于其他错误，继续重试
-            continue
-    
-    # 步骤 4：所有尝试均失败时返回错误结果
+    sources = [url for url in source_urls_from_messages(researcher_messages)
+               if is_allowed_source_url(url, configurable.source_allowed_domains)]
+    # 只在结束研究后转换历史；实时Researcher/Runtime仍使用原AI/tool成对消息。
+    context = prepare_compression_context(researcher_messages, research_topic=state.get("research_topic", ""))
+
+    def factory(budget):
+        """只调整受限输出预算，不删除研究历史来掩盖模型失败。"""
+        return configurable_model.with_config({
+            **model_options(configurable.compression_model, configurable.deepseek_thinking_enabled),
+            "model": configurable.compression_model, "max_tokens": budget,
+            "api_key": get_api_key_for_model(configurable.compression_model, config),
+            "tags": ["langsmith:nostream"],
+        })
+
+    compressed = await compress_with_budget(
+        factory, context.messages,
+        initial_tokens=min(configurable.compression_model_max_tokens, configurable.compression_max_output_tokens),
+        max_tokens=configurable.compression_max_output_tokens,
+        source_urls=sources, max_attempts=configurable.compression_max_attempts,
+    )
     raw_notes_content = "\n".join([
         str(message.content) 
         for message in filter_messages(researcher_messages, include_types=["tool", "ai"])
     ])
-    
     return {
-        "compressed_research": "Error synthesizing research report: Maximum retries exceeded",
-        "raw_notes": [raw_notes_content]
+        "compressed_research": compressed.text, "raw_notes": [raw_notes_content],
+        "source_urls": list(compressed.source_urls),
+        "compression_attempts": compressed.attempts,
+        "compression_output_budget": compressed.output_tokens_budget,
+        "compression_context": context.metadata,
     }
 
 # 研究员子图构建
@@ -599,6 +560,14 @@ researcher_builder.add_edge("compress_research", END)      # 压缩后的出口�
 # 编译研究员子图，供监督器并行执行
 researcher_subgraph = researcher_builder.compile()
 
+class ReportValidationError(RuntimeError):
+    """有限修正后仍不能满足报告约束；只携带错误码，不泄露模型原文。"""
+
+    def __init__(self, codes):
+        self.error_codes = tuple(dict.fromkeys(codes))
+        super().__init__("Final report constraints failed: " + ", ".join(self.error_codes))
+
+
 async def final_report_generation(state: AgentState, config: RunnableConfig):
     """生成最终的综合研究报告，并在超出 token 限制时进行重试。
     
@@ -615,20 +584,30 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
     notes = state.get("notes", [])
     cleared_state = {"notes": {"type": "override", "value": []}}
     findings = "\n".join(notes)
+    source_urls = list(dict.fromkeys(state.get("source_urls", [])))
     
     # 步骤 2：配置最终报告生成模型
     configurable = Configuration.from_runnable_config(config)
     writer_model_config = {
+        **model_options(configurable.final_report_model, configurable.deepseek_thinking_enabled),
         "model": configurable.final_report_model,
         "max_tokens": configurable.final_report_model_max_tokens,
         "api_key": get_api_key_for_model(configurable.final_report_model, config),
         "tags": ["langsmith:nostream"]
     }
+    if configurable.source_allowed_domains:
+        available = report_source_check("", source_urls, configurable.source_allowed_domains,
+                                        configurable.source_min_citations).available_urls
+        if len(available) < configurable.source_min_citations:
+            # 缺少实际证据不能靠报告重写补齐，提前明确失败以节省调用。
+            raise ReportValidationError(["insufficient_retrieved_sources"])
     
     # 步骤 3：生成报告，并在超出 token 限制时重试
     max_retries = 3
     current_retry = 0
     findings_token_limit = None
+    validation_attempts = 0
+    validation_feedback = ""
     
     while current_retry <= max_retries:
         try:
@@ -639,11 +618,44 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
                 findings=findings,
                 date=get_today_str()
             )
+            if configurable.source_allowed_domains:
+                final_report_prompt += (
+                    "\n来源硬性约束：只能引用以下实际工具取得的页面，不要添加其他链接。"
+                    f"至少引用{configurable.source_min_citations}个不同页面，同页不同锚点只计一个。\n"
+                    + "\n".join(source_urls)
+                )
+            if configurable.report_max_cjk_chars is not None:
+                final_report_prompt += f"\n正文最多{configurable.report_max_cjk_chars}个汉字，精简表达，完整结束。"
+            if validation_feedback:
+                final_report_prompt += "\n上次输出未通过约束，请重新生成完整报告：" + validation_feedback
             
             # 生成最终报告
             final_report = await configurable_model.with_config(writer_model_config).ainvoke([
                 HumanMessage(content=final_report_prompt)
             ])
+            # 节点正常返回不等于报告成功；不能把空正文当作有效研究产出。
+            if not final_report.content:
+                raise ValueError("Model returned an empty final report")
+            codes = []
+            if any(str(final_report.response_metadata.get(key, "")).lower() in {"length", "max_tokens"}
+                   for key in ("finish_reason", "stop_reason")):
+                codes.append("report_truncated")
+            if configurable.source_allowed_domains:
+                checked = report_source_check(
+                    str(final_report.content), source_urls, configurable.source_allowed_domains,
+                    configurable.source_min_citations,
+                )
+                codes.extend(checked.error_codes)
+            if configurable.report_max_cjk_chars is not None and len(re.findall(r"[\u4e00-\u9fff]", str(final_report.content))) > configurable.report_max_cjk_chars:
+                codes.append("report_too_long")
+            if codes:
+                # 修正次数和原 token 重试总循环均有限；不截断正文或补造来源来凑通过。
+                if validation_attempts >= configurable.report_max_revisions:
+                    raise ReportValidationError(codes)
+                validation_attempts += 1
+                current_retry += 1
+                validation_feedback = ", ".join(codes)
+                continue
             
             # 返回成功生成的报告
             return {
@@ -652,6 +664,8 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
                 **cleared_state
             }
             
+        except ReportValidationError:
+            raise
         except Exception as e:
             # 通过逐步截断处理 token 超限错误
             if is_token_limit_exceeded(e, configurable.final_report_model):
