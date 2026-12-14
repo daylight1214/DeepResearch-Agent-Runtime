@@ -10,6 +10,7 @@ import pytest
 from open_deep_research.runtime import ToolRuntime
 from open_deep_research.runtime.mcp import MCPManager, MCPServerConfig
 from open_deep_research.runtime.tools import ToolErrorCode
+from open_deep_research.source_policy import source_urls_from_messages
 
 
 # 演示脚本本身不依赖 tests；测试复用其本地服务，避免两份服务器实现漂移。
@@ -23,6 +24,23 @@ async def assert_sessions_closed(observed, mcp, expected):
             await asyncio.sleep(0.01)
     await asyncio.wait_for(wait_closed(), 3)
     assert observed.initializes == expected and observed.deletes == expected
+
+
+def test_real_mcp_document_reaches_source_ledger_and_closes_sessions():
+    """真实SDK传输后仍能提取来源，防止只在手工字符串消息上通过。"""
+    async def scenario():
+        async with local_mcp_server() as (url, observed, server):
+            def docs() -> str:
+                """返回合成资料，不访问外网；这里只验收MCP载荷与来源账本的衔接。"""
+                return "--- SOURCE 1: fixture ---\nURL: https://docs.python.org/3/\n\nfixture"
+            server.add_tool(docs, name="docs")
+            report = await MCPManager([MCPServerConfig(name="research", url=url, tools=["docs"])]).discover()
+            assert not report.has_errors
+            result = await ToolRuntime(report.tools).execute({"name": "research__docs", "id": "source", "args": {}})
+            assert result.ok
+            assert source_urls_from_messages([result.to_message()]) == ["https://docs.python.org/3/"]
+            await assert_sessions_closed(observed, server, 2)
+    asyncio.run(scenario())
 
 
 def test_real_discovery_and_repeated_runtime_calls_close_sessions():

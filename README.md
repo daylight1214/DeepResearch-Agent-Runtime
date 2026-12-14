@@ -78,6 +78,18 @@ python scripts/run_project_demo.py --output-dir logs/project-demo
 
 连续运行两个独立任务，使用真实编译主图、本地HTTP MCP、Runtime、上下文、SQLite和追踪，**仅模型回复固定**，不调用外部API。实际结果：两次报告返回、第二次记忆命中1条、MCP initialize/DELETE均10次、两份关联日志、无会话残留。它证明模块协同，不是真实研究质量评测。讲解顺序见[演示指南](docs/demo_guide.md)。
 
+## 最终真实闭环验收
+
+2026-12-14已完成限定官方文档场景的真实双任务验收：DeepSeek实际生成、HTTP MCP实际获取Python官方资料，两报告通过来源/篇幅检查，第二任务召回第一份记忆并进入真实Supervisor，MCP会话10开10关。17次模型请求，观测用量45025 Token；未调用Tavily。
+
+这是功能闭环验收，不是通用准确率或统一原版/最终版A/B。任务B对具体等待操作仍有未充分回答的部分，原始输出及限制均保留。见[最终验收说明](docs/final_acceptance.md)、[可分享摘要](docs/evidence/final_live_acceptance.json)和[任务A](docs/evidence/final_task_1.md)/[任务B](docs/evidence/final_task_2.md)报告。
+
+按下文配置DeepSeek后，可选复现（产生模型用量，必须使用新目录）：
+
+```powershell
+python scripts/run_live_acceptance.py --live --output logs/final-live-new --timeout 240
+```
+
 ## 配置真实研究
 
 首次创建配置；已有`.env`时不要覆盖：
@@ -136,7 +148,7 @@ python -m pytest tests/unit tests/integration tests/test_structured_output.py -q
 ```
 
 日常命令默认排除标记为`historical`的两项旧实验，新克隆不需要私有快照。
-最近维护的日常回归218项通过，2项历史实验另行通过；失败处理、依赖收口与验收解释见[代码结构说明](docs/code_structure.md)。
+最近收尾的日常回归225项通过，2项历史实验另行通过；失败处理与依赖收口见[代码结构说明](docs/code_structure.md)，MCP文本块来源修复与真实业务结果见[最终验收](docs/final_acceptance.md)。
 仅本机保有`logs/refinement/baseline_source`时显式运行历史实验：
 
 ```powershell

@@ -94,6 +94,27 @@ def test_legacy_source_headers_only():
     ]) == []
 
 
+@pytest.mark.parametrize("as_string_block", [False, True])
+def test_mcp_text_blocks_supply_explicit_source_headers_only(as_string_block):
+    """实际MCP格式或字符串块均可读；非文本块和正文普通URL不能伪装成来源。"""
+    source = "--- SOURCE 1: Python ---\nURL: https://docs.python.org/3/\n\n正文 https://docs.python.org/not-evidence"
+    blocks = [source if as_string_block else {"type": "text", "text": source}, {
+        "type": "image_url", "image_url": {"url": "https://example.org/image"},
+        "text": "--- SOURCE 2: fake ---\nURL: https://docs.python.org/from-image",
+    }]
+    assert source_urls_from_messages([ToolMessage(content=blocks, tool_call_id="mcp")]) == ["https://docs.python.org/3/"]
+
+
+def test_mcp_blocks_do_not_override_artifact_or_failed_status():
+    """扩展载荷格式不能放开证据边界：AI、自报失败和权威空清单仍不采纳。"""
+    blocks = [{"type": "text", "text": "--- SOURCE 1: Python ---\nURL: https://docs.python.org/3/"}]
+    assert source_urls_from_messages([
+        AIMessage(content=blocks),
+        ToolMessage(content=blocks, tool_call_id="failed", status="error"),
+        ToolMessage(content=blocks, tool_call_id="filtered", artifact={"sources": []}),
+    ]) == []
+
+
 def test_report_passes_two_retrieved_pages():
     """Markdown 与普通 URL 均能关联实际检索结果。"""
     urls = ["https://docs.python.org/3/", "https://docs.python.org/3/library/asyncio.html"]

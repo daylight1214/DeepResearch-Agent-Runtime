@@ -83,8 +83,8 @@ def is_allowed_source_url(url: str, domains: list[str]) -> bool:
 def source_urls_from_messages(messages: list) -> list[str]:
     """仅从成功 ToolMessage 提取证据，绝不信任 AIMessage 的自述 URL。
 
-    新工具以 artifact['sources'] 为准（即使清单为空也不回退）。旧工具仅兼容
-    Tavily 明确的 SOURCE 标题和下一行 URL，不扫描正文或内部 reasoning。
+    新工具以 artifact['sources'] 为准（即使清单为空也不回退）。兼容工具只读取
+    明确的 SOURCE 标题和下一行 URL；支持字符串和MCP文本块，不扫描普通正文或reasoning。
     """
     urls = []
     for message in messages:
@@ -96,6 +96,15 @@ def source_urls_from_messages(messages: list) -> list[str]:
             candidates = [item.get("url") for item in sources if isinstance(item, dict)] if isinstance(sources, list) else []
         else:
             content = message.content
+            if isinstance(content, list):
+                # MCP SDK通常保留文本块列表；仅展开文字，忽略图像/资源等其他载荷。
+                # 仍要求明确的SOURCE协议，不能将模型猜测或任意正文URL升级成证据。
+                content = "\n".join(
+                    block if isinstance(block, str) else block["text"]
+                    for block in content
+                    if isinstance(block, str) or (isinstance(block, dict) and block.get("type") == "text"
+                                                 and isinstance(block.get("text"), str))
+                )
             if not isinstance(content, str):
                 continue
             candidates = re.findall(

@@ -1,0 +1,208 @@
+{
+  "date": "2026-12-14",
+  "scope": "live models and official document HTTP requests; actual local MCP/main graph/runtime/context/SQLite/tracer; no Tavily; not an accuracy benchmark",
+  "functional_acceptance_passed": true,
+  "checks": {
+    "both_live_tasks_passed": true,
+    "second_task_recalled_first": true,
+    "reference_seen_by_real_supervisor": true,
+    "memory_read_after_reopen": true,
+    "mcp_sessions_closed": true
+  },
+  "models": {
+    "research_model": "deepseek:deepseek-flash",
+    "compression_model": "deepseek:deepseek-flash",
+    "final_report_model": "deepseek:deepseek-flash"
+  },
+  "model_calls_started": 17,
+  "model_calls_completed": 17,
+  "observed_usage": {
+    "input_tokens": 37594,
+    "output_tokens": 7431,
+    "total_tokens": 45025
+  },
+  "mcp_sessions": {
+    "initialize": 10,
+    "delete": 10,
+    "active": 0
+  },
+  "official_document_requests": [
+    {
+      "task": 1,
+      "url": "https://docs.python.org/3.11/library/asyncio-task.html",
+      "status": 200,
+      "section": "shielding-from-cancellation",
+      "characters": 1392,
+      "excerpt_sha256": "35b059ee43e3495616075133ea1d5f2c33b94ccc4567ba5561b130171ecd48c1"
+    },
+    {
+      "task": 1,
+      "url": "https://docs.python.org/3.11/library/asyncio-exceptions.html",
+      "status": 200,
+      "section": "exceptions",
+      "characters": 1405,
+      "excerpt_sha256": "adfb15d5fc92d8094060768e9f5a3f36d6425c6e6a45d9babf2f1eeada0d55e9"
+    },
+    {
+      "task": 2,
+      "url": "https://docs.python.org/3.11/library/asyncio-task.html",
+      "status": 200,
+      "section": "shielding-from-cancellation",
+      "characters": 1392,
+      "excerpt_sha256": "35b059ee43e3495616075133ea1d5f2c33b94ccc4567ba5561b130171ecd48c1"
+    },
+    {
+      "task": 2,
+      "url": "https://docs.python.org/3.11/library/asyncio-exceptions.html",
+      "status": 200,
+      "section": "exceptions",
+      "characters": 1405,
+      "excerpt_sha256": "adfb15d5fc92d8094060768e9f5a3f36d6425c6e6a45d9babf2f1eeada0d55e9"
+    }
+  ],
+  "samples": {
+    "final_task_1.md": {
+      "sha256": "4b319f823a2f9ce82a9218d246e80b82ae462dc198e875e22d62ae37072b281e",
+      "hash_method": "UTF-8 text with CRLF normalized to LF; report content unchanged"
+    },
+    "final_task_2.md": {
+      "sha256": "3342f67508c5d007cf723922da899eb0bc80298ad3549cb62901c3019cbed2fb",
+      "hash_method": "UTF-8 text with CRLF normalized to LF; report content unchanged"
+    }
+  },
+  "tasks": [
+    {
+      "task": 1,
+      "functional_checks_passed": true,
+      "checks": {
+        "completed_without_exception": true,
+        "nonempty_report": true,
+        "source_policy_passed": true,
+        "report_cjk_chars_le_500": true,
+        "real_current_docs_retrieved": true,
+        "ledger_matches_current_retrieval": true,
+        "historical_sources_not_preloaded": true,
+        "memory_saved": true,
+        "readonly_bounded_compression": true,
+        "trace_complete_and_tools_successful": true
+      },
+      "elapsed_seconds": 96.128,
+      "report_cjk_chars": 292,
+      "memory_recall_count": 0,
+      "memory_saved": true,
+      "source_urls": [
+        "https://docs.python.org/3.11/library/asyncio-task.html",
+        "https://docs.python.org/3.11/library/asyncio-exceptions.html"
+      ],
+      "cited_urls": [
+        "https://docs.python.org/3.11/library/asyncio-task.html",
+        "https://docs.python.org/3.11/library/asyncio-exceptions.html"
+      ],
+      "compression": [
+        {
+          "context": {
+            "input_messages": 4,
+            "output_messages": 1,
+            "input_tool_messages": 1,
+            "retained_tool_messages": 1,
+            "removed_tool_duplicates": 0,
+            "readonly_projection": 1,
+            "compact_format": 1,
+            "estimated_input_tokens": 10019,
+            "input_token_budget": 60000,
+            "input_estimation_utf8_bytes_v1": 1
+          },
+          "attempts": 1,
+          "source_count": 2
+        }
+      ]
+    },
+    {
+      "task": 2,
+      "functional_checks_passed": true,
+      "checks": {
+        "completed_without_exception": true,
+        "nonempty_report": true,
+        "source_policy_passed": true,
+        "report_cjk_chars_le_500": true,
+        "real_current_docs_retrieved": true,
+        "ledger_matches_current_retrieval": true,
+        "historical_sources_not_preloaded": true,
+        "memory_saved": true,
+        "readonly_bounded_compression": true,
+        "trace_complete_and_tools_successful": true
+      },
+      "elapsed_seconds": 19.804,
+      "report_cjk_chars": 273,
+      "memory_recall_count": 1,
+      "memory_saved": true,
+      "source_urls": [
+        "https://docs.python.org/3.11/library/asyncio-task.html",
+        "https://docs.python.org/3.11/library/asyncio-exceptions.html"
+      ],
+      "cited_urls": [
+        "https://docs.python.org/3.11/library/asyncio-task.html",
+        "https://docs.python.org/3.11/library/asyncio-exceptions.html"
+      ],
+      "compression": [
+        {
+          "context": {
+            "input_messages": 6,
+            "output_messages": 1,
+            "input_tool_messages": 2,
+            "retained_tool_messages": 2,
+            "removed_tool_duplicates": 0,
+            "readonly_projection": 1,
+            "compact_format": 1,
+            "estimated_input_tokens": 15260,
+            "input_token_budget": 60000,
+            "input_estimation_utf8_bytes_v1": 1
+          },
+          "attempts": 1,
+          "source_count": 2
+        }
+      ]
+    }
+  ],
+  "trace_summaries": [
+    {
+      "status": "ok",
+      "tool_runtime_calls": 1,
+      "tool_runtime_errors": {},
+      "model_calls": 8,
+      "model_usage_missing": 0,
+      "model_usage": {
+        "input_tokens": 16069,
+        "output_tokens": 2890,
+        "total_tokens": 18959
+      }
+    },
+    {
+      "status": "ok",
+      "tool_runtime_calls": 2,
+      "tool_runtime_errors": {},
+      "model_calls": 9,
+      "model_usage_missing": 0,
+      "model_usage": {
+        "input_tokens": 21525,
+        "output_tokens": 4541,
+        "total_tokens": 26066
+      }
+    }
+  ],
+  "content_review": {
+    "reviewer": "development assistant; not independent or blind",
+    "task_1": "Addresses requested cancellation semantics, exception handling, and task-reference caveat within supplied excerpts.",
+    "task_2": "Compares caller/internal cancellation; explicit instructions for awaiting a still-running task remain unresolved in the generated report.",
+    "complete_answer_rate": null,
+    "factual_accuracy_rate": null
+  },
+  "limits": [
+    "one fixed official-document topic with two related prompts; not a broad research benchmark",
+    "no unified upstream-vs-final A/B or independent claim-level factual evaluation",
+    "task 2 answer completeness is limited; successful workflow does not imply every question answered",
+    "second task speed cannot be attributed to memory because prompts, calls, and warm state differ",
+    "no Tavily/webpage summarization, Studio login, or external MCP OAuth acceptance",
+    "compression input figures are utf8_bytes_v1 proxy estimates, not provider token counts"
+  ]
+}

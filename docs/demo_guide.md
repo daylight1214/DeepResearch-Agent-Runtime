@@ -65,6 +65,8 @@ write_research_brief / final_report_generation → Memory读写
 
 ## 真实研究演示（另行可选，会产生费用）
 
+最终收尾已实际运行真实双任务，结果与内容限制见[最终验收](final_acceptance.md)。如需要演示五模块的真实业务闭环，可按该文档运行`run_live_acceptance.py --live`；它使用白名单官方资料，不调用Tavily，不能代替开放主题检索。以下保留原Tavily研究入口，二者不混成同一组质量实验。
+
 按README配置四个模型、Tavily及密钥，选择与主题对应的域约束。直接编译图验收入口：
 
 ```powershell
