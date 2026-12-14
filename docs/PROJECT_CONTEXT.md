@@ -1,6 +1,6 @@
 # DeepResearch-Agent-Runtime — 项目上下文
 
-更新时间：2026-12-13
+更新时间：2026-12-14
 用途：迁移此前 ChatGPT 项目里的开发决策，让 Codex 或其他代码助手能在本地仓库持续开展二次开发。本文件不代替实际代码、README 或依赖配置。
 
 ## 1. 用户背景与目标
@@ -13,6 +13,7 @@
 - 本项目是第一个重点开发项目，用户重点希望理解 Agent 运行机制、工具调用、MCP、上下文管理、记忆以及工程可靠性，而不是堆砌功能或简单包装 API。
 - 代码学习偏好：本次及后续新增/修改代码必须补齐中文注释和说明，解释职责、调用关系、设计原因及异常边界；保留英文标识符和协议字段。作为模型输入的工具描述不因注释任务擅自改写，可在相邻位置补中文讲解。具体约束已写入 AGENTS.md。
 - 二开协作偏好：每一步先说明当前项目的真实问题、改造价值、目标与验收标准；实现后讲解调用链和修改位置，执行并解释验收，以证据说明达到的效果及限制。可补充示例、设计取舍、阅读顺序和面试知识点，帮助用户理解与复述。完整交付顺序已固化到 AGENTS.md 第 6 节。
+- 最新范围偏好（2026-12-13）：学习和适度二开优先，不将项目扩成复杂通用框架，不要求五个方向穷尽实现，也不要求每个小细节单独超越基线。围绕整体功能、可靠性、可理解与可演示的主要改善验收，诚实记录代价；保留核心测试和中文讲解，减少细碎封装、重复实验和记录。当前Context先收口，精确计数/分块/全节点预算仅按真实需求再评估。
 
 ## 2. 仓库身份及前置情况
 
@@ -21,11 +22,12 @@
 | 本地开发目录 | `E:\open_deep_research`（用户 Windows 机器上的路径） |
 | 个人仓库 | `daylight1214/DeepResearch-Agent-Runtime` |
 | GitHub 地址 | https://github.com/daylight1214/DeepResearch-Agent-Runtime |
+| 阶段保存 | 2026-12-14用户授权将已验收的上下文与Memory核心版提交并同步origin/main；提交hash及远程状态以Git实时核对为准，不包含本地密钥、数据库或实验日志。 |
 | 开发语言及项目类型 | Python / Multi-Agent Deep Research |
 | Git 状态历史 | 曾因 OAuth App 缺少 workflow scope 而推送失败；删除 workflow 文件后问题仍在，后来清理 Git 历史重新初始化并成功推送。此历史仅用于理解背景，不意味着现在还要重置 Git。 |
 | 最新学习状态 | 2026-12-11 用户明确表示已经基本读完第一个项目源码。 |
 | 上游身份 | 本地 README 标识为 LangChain Open Deep Research，当前包根为 `src/open_deep_research/`；完整来源及许可证基线核查仍待完成。 |
-| 当前运行与测试状态 | 四个用途均为 `deepseek:deepseek-flash`；Tool Runtime、HTTP MCP和压缩上下文首版已接入。上下文归入runtime/context；utils拆分为搜索、组装、MCP加载/认证、模型/消息辅助，保留旧路径别名。完整回归177项通过，wheel独立导入及本地健康检查通过，结构整理没有新增付费请求。此前固定节点重复压缩输入2499→1011；短历史成本增加，未证明投影额外语义收益，完整预算/Memory未实现。见code_structure.md、compression_context.md，旧实验保留。 |
+| 当前运行与测试状态 | Tool Runtime、HTTP MCP、Context及Memory核心版已实现。Memory提供SQLite持久化、按用户主题检索、简述后注入历史参考、成功报告后保存节选；历史URL不混入本次来源，默认关闭、本地.env未改。204项回归通过，真实编译主图固定模型对照相关参考0→1、跨用户/无关主题0；独立进程读取、wheel及新本地进程健康通过。无新增API调用，不证明真实生成质量/成本提升。详见memory.md；Context高级能力按需，未实现部分保持原记录。 |
 
 前期记录曾出现 `README.md`、`examples/`、`langgraph.json`、`pyproject.toml` 及 `src/deep_research/` 下 agents、memory、tools、retriever、planner、workflow 等文件或模块；较新的规划又建议使用 `src/open_deep_research/runtime/`。这些信息未通过当前仓库核对，**必须实际检查包根目录、入口、工作流节点与依赖后再决定新增目录，不能机械创建一个与现有包结构不一致的包。**
 
@@ -51,7 +53,7 @@
 
 ## 4. 五个开发方向及验收参考
 
-以下是五个规划方向及验收参考。前两项已有首版实现和运行证据，Context已有压缩入口部分能力，Memory及完整Observability仍为规划；具体完成范围以最新记录为准，不能把目录或计划视为完成证明。
+以下是五个规划方向及验收参考。Tool Runtime、HTTP MCP、Context及Memory已有核心版和验收；完整Observability仍为规划；具体完成范围以最新记录为准，不能把目录或计划视为完成证明。
 
 ### 4.1 Tool Runtime（首个正式二开模块）
 

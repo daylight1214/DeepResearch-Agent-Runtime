@@ -3,7 +3,7 @@
 import os
 import json
 from enum import Enum
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field, field_validator
@@ -218,6 +218,11 @@ class Configuration(BaseModel):
     )
     compression_max_output_tokens: int = Field(default=8192, ge=1)
     compression_max_attempts: int = Field(default=3, ge=1, le=4)
+    # 默认保留旧行为；本地可通过环境变量启用紧凑格式和估算预算。
+    compression_context_format: Literal["readable", "compact"] = "readable"
+    compression_input_token_budget: Optional[int] = Field(default=None, ge=1)
+    # 记忆默认关闭；启用后只为具备服务端认证或显式本地身份的用户读写。
+    memory_enabled: bool = False
     final_report_model: str = Field(
         default="openai:gpt-4.1",
         metadata={

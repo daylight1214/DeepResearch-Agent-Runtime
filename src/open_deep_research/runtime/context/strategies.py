@@ -1,7 +1,7 @@
 """研究压缩策略：有界模型调用、输出完整性检查与来源 URL 保留。
 
-本模块只处理一次研究笔记的输出完整性，不裁剪输入历史，也不实现检索、
-长期记忆或完整的 Context Manager。调用节点负责模型配置及来源 artifact 提取。
+本模块检查每次压缩请求的可选估算输入预算及输出完整性，不裁剪独有证据，
+不实现检索、长期记忆或全节点Context Manager。调用节点负责模型配置和来源。
 """
 
 from copy import deepcopy
@@ -10,6 +10,7 @@ import re
 from typing import Callable, Protocol, Sequence
 
 from langchain_core.messages import BaseMessage, SystemMessage
+from .token_counter import estimate_input_tokens, UnsupportedContextContentError
 
 
 class CompressionModel(Protocol):
@@ -28,6 +29,8 @@ class CompressionResult:
     attempts: int
     output_tokens_budget: int
     source_urls: tuple[str, ...]
+    estimated_input_tokens: int | None = None
+    input_token_budget: int | None = None
 
 
 class CompressionIncompleteError(RuntimeError):
@@ -42,6 +45,17 @@ class CompressionIncompleteError(RuntimeError):
             f"Research compression incomplete: reason={reason}, "
             f"attempts={attempts}, output_tokens_budget={output_tokens_budget}"
         )
+
+
+class CompressionInputBudgetError(CompressionIncompleteError):
+    """模型调用前拒绝过大/不可估算输入；继承明确失败以穿过Supervisor旧兜底。"""
+
+    def __init__(self, *, reason: str, estimate: int | None, budget: int,
+                 attempts: int, output_tokens_budget: int):
+        self.estimated_input_tokens = estimate
+        self.input_token_budget = budget
+        # 只携带计数/错误码，不输出任务、证据或提供方异常原文。
+        super().__init__(reason=reason, attempts=attempts, output_tokens_budget=output_tokens_budget)
 
 
 _COMPRESSION_INSTRUCTION = """将研究历史整理为紧凑、完整的研究笔记，正文目标约 800 汉字。
@@ -89,6 +103,7 @@ async def compress_with_budget(
     max_tokens: int,
     source_urls: list[str],
     max_attempts: int = 3,
+    input_token_budget: int | None = None,
 ) -> CompressionResult:
     """用有上限的输出预算生成笔记，失败时不把残缺输出交给报告节点。
 
@@ -97,6 +112,7 @@ async def compress_with_budget(
     网络、鉴权、输入超限和取消等其他异常原样传播，不删除历史掩盖失败。
     source_urls 应由调用方从真实工具 artifact 提取；本函数稳定去重并另附，
     不要求无搜索来源的本地研究一定有 URL，也不认证来源内容的真实性。
+    input_token_budget为utf8_bytes_v1估算输入上限，与输出预算分别管理；None保留旧行为。
     """
     for name, value in (
         ("initial_tokens", initial_tokens), ("max_tokens", max_tokens),
@@ -106,11 +122,15 @@ async def compress_with_budget(
             raise ValueError(f"{name} must be a positive integer")
     if initial_tokens > max_tokens:
         raise ValueError("initial_tokens must not exceed max_tokens")
+    if input_token_budget is not None and (isinstance(input_token_budget, bool)
+                                          or not isinstance(input_token_budget, int) or input_token_budget <= 0):
+        raise ValueError("input_token_budget must be a positive integer or None")
 
     urls = tuple(dict.fromkeys(url.strip() for url in source_urls if url.strip()))
     budget = initial_tokens
     reason = "empty_text"
     for attempt in range(1, max_attempts + 1):
+        estimate = None
         instruction = _COMPRESSION_INSTRUCTION
         if attempt > 1:
             # 新一轮重新生成完整摘要，绝不拼接上一轮的截断半句。
@@ -122,6 +142,21 @@ async def compress_with_budget(
                 instruction += "\n上一轮返回了工具调用协议，不能交付。不要调用工具，直接整理已有证据。"
         # 深拷贝也保护消息对象；某些适配器可能在调用时调整其 metadata。
         invocation_messages = [SystemMessage(content=instruction), *deepcopy(list(messages))]
+        if input_token_budget is not None:
+            # 计入系统指令以及重试反馈；放在factory之前，超限时连模型配置都不创建。
+            # 不删独有证据凑预算，原始状态和来源账本留给上游明确处理。
+            try:
+                estimate = estimate_input_tokens(invocation_messages)
+            except UnsupportedContextContentError:
+                raise CompressionInputBudgetError(
+                    reason="unsupported_input_content", estimate=None, budget=input_token_budget,
+                    attempts=attempt - 1, output_tokens_budget=budget,
+                ) from None
+            if estimate > input_token_budget:
+                raise CompressionInputBudgetError(
+                    reason="input_budget_exceeded", estimate=estimate, budget=input_token_budget,
+                    attempts=attempt - 1, output_tokens_budget=budget,
+                )
         response = await model_factory(budget).ainvoke(invocation_messages)
         metadata = response.response_metadata or {}
         # OpenAI/DeepSeek 常见 finish_reason，Anthropic 常见 stop_reason。
@@ -136,7 +171,7 @@ async def compress_with_budget(
                 text += "\n\n### 原始来源 URL（工具提供）\n" + "\n".join(
                     f"- {url}" for url in urls
                 )
-            return CompressionResult(text, attempt, budget, urls)
+            return CompressionResult(text, attempt, budget, urls, estimate, input_token_budget)
 
         reason = "length" if truncated else "tool_protocol" if tool_protocol else "empty_text"
         # 协议错误不等于输出空间不足：保持预算，只按次数纠正；length/空白仍受预算天花板约束。

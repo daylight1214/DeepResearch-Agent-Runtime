@@ -68,3 +68,6 @@ tmp/
 temp/
 
 .langgraph_api
+
+# 本地持久化研究记忆含用户资料，不纳入Git。
+.research_memory/

@@ -1,6 +1,6 @@
 # Tool Runtime 架构与边界
 
-当前已实施Tool Runtime、HTTP MCP Manager及压缩阶段上下文整理。上下文实现已归入runtime/context，manager.py准备资料，strategies.py执行压缩策略，__init__.py提供统一入口；旧顶层文件仅兼容导出，详见context_layout.md。完整输入预算、memory和observability仍为后续方向，未创建空实现。MCP协议及短会话复用SDK，详见mcp.md。记忆状态和checkpointer应先复用或适配LangGraph现有能力，不能把规划目录当作完成证明。
+当前已实施Tool Runtime、HTTP MCP Manager及压缩阶段上下文整理。上下文实现已归入runtime/context，manager.py准备资料，strategies.py执行压缩策略，__init__.py提供统一入口；旧顶层文件仅兼容导出，详见context_layout.md。完整输入预算和observability仍为后续方向，Memory已有SQLite核心版（见memory.md），未创建空实现。MCP协议及短会话复用SDK，详见mcp.md。记忆状态和checkpointer应先复用或适配LangGraph现有能力，不能把规划目录当作完成证明。
 
 ## 调用链
 
@@ -33,8 +33,14 @@ Supervisor 的 `ConductResearch` 调度逻辑保持原样；它是研究子任�
 | `runtime/tools/executor.py` | `_valid_tool_call` 校验 name/id/args 外层结构；复用 BaseTool Schema 校验、转发 RunnableConfig、限制并发、执行超时、错误分类 |
 | `runtime/tools/models.py` | 统一 ToolResult 和 ToolErrorCode，并转换为模型可消费的 ToolMessage |
 | `runtime/context/manager.py` | 准备只读上下文、保留任务/请求参数/来源并精确去重 |
+| `runtime/context/token_counter.py` | utf8_bytes_v1离线输入估算；未知多模态不冒充可计数，非精确提供方tokenizer |
 | `runtime/context/strategies.py` | 有界压缩调用、输出协议检查及重试策略 |
 | `runtime/context/__init__.py` | 上下文公共导入入口，不重复实现算法 |
+| `runtime/memory/models.py`、`store.py`、`manager.py` | 研究记忆契约、SQLite持久化及用户隔离的主题检索；不替换checkpoint和MCP令牌Store |
+
+后续输入预算首版已接入压缩入口：readable/compact包装与可选调用前估算保护，默认兼容，超限明确失败。尚未覆盖模型总窗口、全节点预算或自动分块，实验/配置/限制见[input_budget.md](input_budget.md)。
+
+记忆核心版已接入：研究简述后检索给Supervisor参考，报告成功校验后保存节选，默认关闭；历史URL不加入本次来源账本。演示/边界见[memory.md](memory.md)。
 
 ## 协议与策略
 

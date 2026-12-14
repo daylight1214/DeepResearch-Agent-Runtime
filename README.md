@@ -15,6 +15,8 @@
 - [按原设计归位runtime/context：目录、兼容入口与等价验收](docs/context_layout.md)
 - [职责拆分后的阅读顺序、调用链与177项验收](docs/code_structure.md)
 - [累计开发进度与Git阶段保存建议](docs/git_checkpoint.md)
+- [压缩输入预算首版：紧凑格式、调用前保护与前后实验](docs/input_budget.md)
+- [记忆管理核心版：跨研究复用、持久化、隔离与主图前后演示](docs/memory.md)
 
 后续 MCP 本地演示可执行 `python scripts/run_mcp_demo.py`，无需模型或外部搜索密钥；真实研究脚本 `python scripts/run_baseline.py --live` 则会产生 API 用量。以下保留上游项目介绍及默认配置说明。
 

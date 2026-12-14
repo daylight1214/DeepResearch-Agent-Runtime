@@ -1,6 +1,6 @@
 # 源码学习与二次开发进度
 
-更新时间：2026-12-13
+更新时间：2026-12-14
 项目：DeepResearch-Agent-Runtime（`open_deep_research`）
 
 > 本文件是持续维护的交接记录。状态标记：[x] 已确认；[ ] 尚未完成或尚无验证证据。不要仅因文档里写过一个计划，就将其勾选为已完成。
@@ -17,9 +17,9 @@
 
 **说明：** 本次交接没有拿到前五章逐章原始笔记、实际源码和完整运行日志，所以不能恢复每章的确切标题、结论或逐文件学习情况，也不能把“基本读完”理解成已经通过完整跑通和测试。无需强制用户从第一章重学；建立基线时只补充对当前任务有影响的源码知识及实际调用链。
 
-## 2. 当前阶段：压缩上下文首版验收，目录与辅助职责已整理
+## 2. 当前阶段：Memory核心版已实现并验收
 
-Runtime/MCP及压缩上下文首版保留；上下文已归入runtime/context，utils按六类职责拆分且保留旧入口，最新完整回归177项通过，wheel独立导入及本地启动通过，本轮结构整理没有新增付费请求。此前最终14次固定节点实验、29次真实模型请求，重复压缩输入2499→1011；短历史开销增加，投影额外语义收益未证实。完整输入预算/Memory未实现，历史失败保留。结构/学习说明见code_structure.md，实验见compression_context.md；累计二开尚需按实际Git日志保存阶段成果。
+Tool Runtime、HTTP MCP、Context和Memory核心版已接入。记忆用SQLite持久化报告节选，按用户隔离、简单主题检索给Supervisor参考，不混入本次来源账本；默认关闭、本地.env未改。真实编译主图固定模型对照中相关参考0→1，跨用户/无关主题0；独立进程读取通过。完整回归204项，wheel/新本地进程启动通过，无新增API调用。按学习目标阶段收口，不扩展向量库/高级Context。详见memory.md；2026-12-14用户授权保存并同步本轮阶段成果，实时提交/远程状态以Git为准。
 
 ### 2.1 基线核查清单
 
@@ -29,7 +29,7 @@ Runtime/MCP及压缩上下文首版保留；上下文已归入runtime/context，
 - [x] 已整理主图/子图、工具、压缩、来源状态与报告调用链，见architecture.md、refinement_results.md。
 - [x] 已核对BaseTool、旧MCP和状态/裁剪入口；未将新来源状态称为长期记忆实现。
 - [x] 已执行真实研究基线及两轮配对实验，命令、失败、报告和用量均记录。
-- [x] 最新离线/本地HTTP完整回归177项通过；原完整研究、固定资料基线及五组压缩对照分别留档，不混为一个成功率。
+- [x] 最新离线/本地HTTP完整回归204项通过；原完整研究、固定资料基线及五组压缩对照分别留档，不混为一个成功率。
 - [x] 确认并完成 researcher_tools 工具执行边界的 Tool Runtime 接入；保留 Supervisor 调度。
 - [x] 更新本文件及必要的项目上下文，不对尚未实际完成的任务打勾。
 
@@ -38,17 +38,17 @@ Runtime/MCP及压缩上下文首版保留；上下文已归入runtime/context，
 | 记录项 | 当前内容 |
 | --- | --- |
 | 核查日期 | 2026-12-13 |
-| 分支 / commit | main；HEAD be9e0f39bf25218b8069dcddb3543ed13c66493f，二开仍在工作区未提交；不能只用HEAD代表当前源码 |
+| 分支 / commit | main；b4df4d9为本次归档前基线，当前归档涵盖上下文输入预算与Memory核心版；最新commit及origin/main状态通过git log/status核对 |
 | 实际上游及许可证 | README为LangChain Open Deep Research，LICENSE为MIT、Copyright (c) 2025 LangChain |
 | Python 与依赖管理 | pyproject要求>=3.10；实际项目虚拟环境Python3.11.7，使用DeepResearch-Agent-Runtime/Scripts/python.exe |
 | 实际包根目录 | `src/open_deep_research/`；新增 `runtime/` 与 `runtime/tools/`，wheel 打包检查通过 |
 | 研究入口 | `langgraph.json` 中的 `deep_researcher.py:deep_researcher` |
 | 主要 Supervisor / Researcher 或实际等价节点 | 主图澄清/简述→Supervisor子图→Researcher子图→压缩→报告，均在deep_researcher.py |
 | 工具调用入口与结果结构 | `researcher_tools` → ToolRuntime → BaseTool；ToolResult 转回 ToolMessage，保留调用 ID、内容与 artifact |
-| 原有上下文 / 记忆能力 | LangGraph状态与reducers；服务使用in-memory runtime/persistence。长期记忆未实现，checkpointer/store未做全面验收 |
+| 原有上下文 / 记忆能力 | LangGraph状态与reducers；服务使用in-memory runtime/persistence。Memory核心版SQLite已实现；checkpointer与MCP令牌store保留原职责，未做全面验收 |
 | 原有 MCP / 日志 / 测试能力 | 旧单HTTP加载入口保留兼容；新增Manager/Runtime测试与回调实验证据，详见mcp.md、benchmark_results.md |
 | 最小运行命令及结果 | langgraph dev --host 127.0.0.1 --port 2024 --no-browser --no-reload；已重启、/ok=200。认证保留，未认证助手API为403 |
-| 测试命令及结果 | 禁用pytest自动插件后执行tests/unit、tests/integration、tests/test_structured_output.py，最新177 passed；结构整理验证27个函数/常量AST相同、工具契约相同；此前最终14次条件运行和29次真实模型请求单独留档 |
+| 测试命令及结果 | 禁用pytest自动插件后执行tests/unit、tests/integration、tests/test_structured_output.py，最新204 passed；结构整理验证27个函数/常量AST相同、工具契约相同；此前最终14次条件运行和29次真实模型请求单独留档 |
 | 外部依赖和本地阻塞 | 本轮DeepSeek/Tavily联网成功；受保护的HTTP Schema未重新验收登录，已独立检查本地图Schema |
 | Tool Runtime 改造切入点 | researcher_tools→ToolRuntime.execute_many；未使用的execute_tool_safely已删除，历史Git/快照实验保留 |
 
@@ -60,8 +60,8 @@ Runtime/MCP及压缩上下文首版保留；上下文已归入runtime/context，
 | --- | --- | --- |
 | Tool Runtime | 首版已实现，离线及真实研究用例均已执行 | 按业务场景扩展适配，保持取消与错误边界 |
 | MCP Manager | HTTP 首版实现，真实本地协议及原加载入口验收通过 | 明确业务 MCP 服务后验收外部认证与权限，不宣称 OAuth 已完成 |
-| Context Manager | 压缩阶段只读证据/精确去重/协议拒绝首版已接入；完整输入预算未实现 | 评估真实轨迹重复率与短历史开销，再配置策略及预算；不将投影额外语义收益写成已证明 |
-| Memory Manager | 规划完成，实现待核查/启动 | 检查现有 checkpoint/store 与会话状态边界 |
+| Context Manager | 压缩只读证据/去重/协议检查、紧凑格式及可选估算输入预算首版已接入 | 按用户最新学习目标阶段收口；精确计数/分块/全节点预算未实现，仅遇实际需求再评估 |
+| Memory Manager | 核心版完成：SQLite、用户隔离、简单主题检索、真实工作流读写接入 | 阶段收口，向量检索/过期/事实纠错按实际需求再扩展 |
 | Reliability & Observability | 规划完成，实现待核查/启动 | 从最小 run/tool 追踪与失败测试逐步积累 |
 | 整体演示与简历材料 | 待完成 | 有实际可验证成果后再整理 |
 
@@ -69,7 +69,7 @@ Runtime/MCP及压缩上下文首版保留；上下文已归入runtime/context，
 
 ## 4. 下一条开发任务（可直接发送给 Codex）
 
-> 先读取AGENTS.md、上下文和compression_context.md。压缩上下文首版已验收：重复输入2499→1011，但短历史816→1011，且去重单组更省；未证明投影额外语义收益。下一步请先定位真实研究的重复率和模型调用开销，再设计可配置策略及输入预算，明确哪些任务/来源/请求参数不能丢。用固定资料和真实轨迹分别评估，保留所有失败，避免凭小样本宣称普遍省钱或直接扩展Memory。
+> 先读AGENTS.md、上下文及memory.md。Memory核心版204项回归和主图对照通过，Context不继续扩展。先保存当前未提交阶段成果，再评估最小运行可观测性（run_id、工具耗时与错误归因）；优先复用已有ToolResult/回调，不建复杂追踪平台。若现有记录已足够展示，优先整体演示和讲解。不要自动同时扩展多个模块。
 
 若用户改为指定业务MCP服务，则先明确权限/认证并做外部验收。完整Context/Memory仍是独立后续任务，不自动创建目录或空封装。
 
@@ -216,6 +216,43 @@ Runtime/MCP及压缩上下文首版保留；上下文已归入runtime/context，
 - 验证只规范文档字符串行尾空白后比较业务AST，其他字符串/参数不忽略；两个模型可见工具描述及Schema仍逐字相同。scripts/verify_utils_layout.py及历史MCP包装器比较明确允许这一格式差异。
 - 历史源码夹具按原字节和SHA256保留；.gitattributes仅对该单个归档源码关闭blank-at-eol检查，其余代码继续默认规则，不改历史实验/快照或伪造hash。
 - 验证证据：logs/whitespace/before-check.txt、before/、layout-check.json、regression.xml；静态核对通过，完整回归结果见该XML与任务回报。将对应修正重新暂存后运行git diff --cached --check，避免只清理工作区而提交旧版本。没有执行commit或push。
+
+### 2026-12-13 — 压缩入口输入预算及紧凑格式首版
+
+- 用户授权下一步开发；本轮前工作区干净、HEAD b4df4d9，基线Git archive和旧节点/准备器/策略快照留档，不切分支或改旧证据。
+- 原问题：短历史固定包装开销；大量独有资料无法靠去重缩短；旧压缩仅约束输出，没有调用前输入检查。
+- 实现：token_counter.py提供明确标注utf8_bytes_v1的离线估算，manager增加相同records的compact包装，strategies逐次检查含系统/重试指令的完整输入；新增预算异常继承原明确失败，穿过Supervisor兜底。Configuration/节点接入并记录整数估算元数据，输出预算仍独立。默认readable/None保留旧行为，仅.env.example新增启用示例，本地.env未改。
+- 正常/失败验收：相同records/原始历史/请求参数/来源保留、边界相等与超1、系统指令计入、重试新增提示超限、非文本拒绝、参数验证、真实节点和Supervisor失败传播。原177项，新增15项后最终192 passed, 37 warnings in 22.28s；首次完整191通过，补Supervisor测试后192通过，XML均保留。
+- 离线前后：Git b4df4d9独立旧实现vs新节点，5场景10次；短/重复完整请求估算4165→3986约-4.3%，八事实/两来源保留；独有长资料、超长任务、非文本从各1次调用→0，拒绝不冒充任务完成，原状态均不变。
+- 真实固定压缩AB/BA两对4次成功，均首次stop，无搜索/报告：输入每次1011→948约-6.2%，输出905/802/647/713，共6985Token、usage缺失0。助手按K1–K8核对四份笔记均覆盖八项并绑定hash，无独立评审。输出长度/缓存不同，不能归因总成本或耗时收益；948仍高于早期仅去重816，短历史开销没有完全消除。
+- 联网失败保留：live-paired四次均连接失败、usage缺失；联网重跑live-network四次成功，两阶段分开。SDK可能内部重试，回调数不是精确HTTP请求数；无usage不补零或推算失败费用。源码hash在真实成功测量前后及最终核对一致。
+- 包与启动：wheel新增计数模块、源码匹配、无.env，独立导入/图加载通过。核实旧项目进程后重启localhost:2024，/ok=200、未认证助手API403，认证未改；无浏览器登录或完整研究重跑。
+- 证据：docs/input_budget.md；logs/input-budget含baseline.zip、paired-final、live-paired、live-network、live-review.json、regression-final.xml、wheel-check/server-check。未提交/推送；原日志与夹具不改。
+- 限制/下一步：UTF8为保守代理、非精确tokenizer，输入上限非模型总窗口，尚无输出预留统一预算；不裁剪/相关性选择/分块，过大就拒绝。原轨迹正文未完整存档，未声称做完真实长轨迹阈值标定；先补脱敏轨迹和误差/拒绝率，再决定后续策略。
+
+### 2026-12-13 — 明确学习项目的适度开发边界
+
+- 用户明确：重视学习、整体功能改善与有实质的二开，不需要复杂通用框架或每个细节都超越基线。
+- 调整：Context阶段先收口；五方向作为候选，不逐项穷尽实现。后续按代表场景的主要目标及关键正常/失败路径验收，不追求所有指标同时变好，不重复付费证明小幅包装收益；性能宣称仍需证据，既有测试/失败不删。
+- 实际修改仅AGENTS.md、PROJECT_CONTEXT.md及本文件，保留上一轮全部工作区改动，没有改业务代码、执行付费调用、提交或推送。验证采用文档差异与git diff --check，不重复运行功能测试。
+- 后续建议：从可演示的完整研究场景发现最有价值缺口，再做最小增强；中文注释和调用链讲解继续保留。
+
+### 2026-12-13 — Memory Manager核心版与主图对照
+
+- 用户授权开发Memory；先检查已有LangGraph状态、Store、MCP令牌读写和认证。研究代码此前未持久化/检索研究记忆；不宣称框架本身没有这些能力。基线冻结实际工作区31份源码/配置（含上轮未提交Context），原192项回归通过，不能只用HEAD b4df4d9代表基线。
+- 核心实现：runtime/memory/models.py、store.py、manager.py及包入口；标准库SQLite、按用户SQL限定、显式连接关闭/事务回滚、报告节选上限2000字符、主题上限1000字符、内容ID幂等；关键词/中文二字片段检索同用户最近100条，最多2条，无额外LLM/向量库。
+- 接入：write_research_brief先据当前输入生成简述，再给Supervisor历史参考；final_report_generation通过原节点校验后保存。state新增ID/读写状态码，config新增memory_enabled，pyproject显式声明包，默认库目录Git忽略。.env.example提供启用/路径/本地身份示例，本地.env不改。历史URL不进入本次source_urls；记忆可能过时或有误，节点校验不等于事实核实。
+- 身份：使用已安装API注入的langgraph_auth_user_id保留字段，忽略metadata.owner/客户端user_id；仅本地脚本可显式环境回退，路径仅服务端环境设置。身份缺失不访问DB；存储故障返回unavailable并保留原研究，失败/被拒绝报告不保存。原认证/checkpoint/MCP Store不改。
+- 实验：scripts/run_memory_demo.py，真实编译主图+SQLite、固定模型，开关两组各A/B/跨用户C/无关D共8次图运行；相关参考0→1且实际进入Supervisor，跨用户/无关主题0，重开存储可读，本次来源账本不混入历史URL。单元另启动独立Python进程读取，未把对象重建冒充进程重启。
+- 验收：初批11项通过，新增主图测试后本轮12项；完整回归204 passed, 37 warnings in 26.06s，无失败/跳过。wheel含memory子包、源码匹配、无.env/数据库，隔离导入/图加载/SQLite往返通过。旧本地进程身份核实后重启，新监听者属于新launcher，/ok=200，未认证助手API403；未重做浏览器登录或认证HTTP记忆读写验收。
+- 效果/限制：证明跨任务记忆复用、持久化与核心隔离，未证明真实报告质量、Token/耗时/搜索次数改善；检索仅词面匹配、100条候选，不做向量/过期/事实纠错。本轮无外部模型或搜索调用。线程取消后存储操作可能完成，不提供分布式事务。
+- 说明：docs/memory.md，README/architecture/项目记录同步；logs/memory-core含基线、comparison.json、XML、wheel/server及最终审计。保留上轮未提交改动、旧实验和夹具，无commit/push。按用户标准核心目标完成即收口；下一步先保存成果，再评估最小可观测性或整体演示。
+
+### 2026-12-14 — 上下文与记忆阶段成果提交/远程同步
+
+- 用户明确授权推送到个人仓库origin/main。本次归档范围包含上轮上下文输入预算、紧凑格式和本轮Memory核心版，以及对应测试、演示、配置样例与文档。
+- 提交前核对当前生产源码与204项回归实测版本SHA256一致，不因仅文档记录变化重复执行整套功能实验；扫描Git候选文件未命中本机.env秘密值或密钥形态，.env未跟踪，默认记忆数据库被忽略。
+- 保留本地密钥、虚拟环境、记忆数据库、日志及原实验；不强制推送、不重置历史。远程同步的实际结果以Git输出和refs/heads/main对照为准，不把操作说明或授权当成已推送证据。
 
 ### YYYY-MM-DD — 任务名称
 

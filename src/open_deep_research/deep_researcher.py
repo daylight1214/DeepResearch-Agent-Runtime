@@ -22,6 +22,7 @@ from open_deep_research.configuration import (
 )
 from open_deep_research.structured_output import with_validated_structured_output
 from open_deep_research.runtime import ToolRuntime
+from open_deep_research.runtime.memory import workflow_memory, render_memories, MemoryStorageError
 from open_deep_research.model_options import model_options
 from open_deep_research.runtime.context import (
     compress_with_budget, CompressionIncompleteError, prepare_compression_context,
@@ -154,6 +155,18 @@ async def write_research_brief(state: AgentState, config: RunnableConfig) -> Com
         date=get_today_str()
     )
     response = await research_model.ainvoke([HumanMessage(content=prompt_content)])
+
+    # 简述仍根据当前用户输入生成；历史记忆只在之后作为Supervisor的参考资料。
+    manager, owner = workflow_memory(config, configurable.memory_enabled)
+    memories = []
+    memory_read_status = "missing_identity" if configurable.memory_enabled else "disabled"
+    if manager is not None:
+        try:
+            memories = await manager.recall(owner, response.research_brief)
+            memory_read_status = "hit" if memories else "no_match"
+        except MemoryStorageError:
+            # 记忆是可选增强：存储不可用时继续原研究，但明确报告状态，不冒充命中。
+            memory_read_status = "unavailable"
     
     # 步骤 3：使用研究简述和指令初始化监督器
     supervisor_system_prompt = lead_researcher_prompt.format(
@@ -168,11 +181,16 @@ async def write_research_brief(state: AgentState, config: RunnableConfig) -> Com
             # 新研究重新建立来源账本，不把上一任务的引用当成本次检索证据。
             "source_urls": {"type": "override", "value": []},
             "research_brief": response.research_brief,
+            "memory_retrieved_ids": [memory.id for memory in memories],
+            "memory_saved_id": None,
+            "memory_read_status": memory_read_status,
+            "memory_write_status": "not_attempted",
             "supervisor_messages": {
                 "type": "override",
                 "value": [
                     SystemMessage(content=supervisor_system_prompt),
-                    HumanMessage(content=response.research_brief)
+                    HumanMessage(content=response.research_brief),
+                    *([HumanMessage(content=render_memories(memories))] if memories else []),
                 ]
             }
         }
@@ -513,7 +531,10 @@ async def compress_research(state: ResearcherState, config: RunnableConfig):
     sources = [url for url in source_urls_from_messages(researcher_messages)
                if is_allowed_source_url(url, configurable.source_allowed_domains)]
     # 只在结束研究后转换历史；实时Researcher/Runtime仍使用原AI/tool成对消息。
-    context = prepare_compression_context(researcher_messages, research_topic=state.get("research_topic", ""))
+    context = prepare_compression_context(
+        researcher_messages, research_topic=state.get("research_topic", ""),
+        format_style=configurable.compression_context_format,
+    )
 
     def factory(budget):
         """只调整受限输出预算，不删除研究历史来掩盖模型失败。"""
@@ -529,6 +550,7 @@ async def compress_research(state: ResearcherState, config: RunnableConfig):
         initial_tokens=min(configurable.compression_model_max_tokens, configurable.compression_max_output_tokens),
         max_tokens=configurable.compression_max_output_tokens,
         source_urls=sources, max_attempts=configurable.compression_max_attempts,
+        input_token_budget=configurable.compression_input_token_budget,
     )
     raw_notes_content = "\n".join([
         str(message.content) 
@@ -539,7 +561,13 @@ async def compress_research(state: ResearcherState, config: RunnableConfig):
         "source_urls": list(compressed.source_urls),
         "compression_attempts": compressed.attempts,
         "compression_output_budget": compressed.output_tokens_budget,
-        "compression_context": context.metadata,
+        "compression_context": {
+            **context.metadata,
+            "compact_format": int(configurable.compression_context_format == "compact" and context.readonly_projection),
+            **({"estimated_input_tokens": compressed.estimated_input_tokens,
+                "input_token_budget": compressed.input_token_budget,
+                "input_estimation_utf8_bytes_v1": 1} if compressed.input_token_budget is not None else {}),
+        },
     }
 
 # 研究员子图构建
@@ -657,9 +685,22 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
                 validation_feedback = ", ".join(codes)
                 continue
             
+            # 仅在报告通过已有校验后保存；失败/截断/重写中的报告不能成为长期记忆。
+            manager, owner = workflow_memory(config, configurable.memory_enabled)
+            saved_id = None
+            memory_write_status = "missing_identity" if configurable.memory_enabled else "disabled"
+            if manager is not None:
+                try:
+                    saved_id = await manager.remember(owner, state.get("research_brief", ""),
+                                                      str(final_report.content), source_urls)
+                    memory_write_status = "saved"
+                except (MemoryStorageError, ValueError):
+                    # 不让可选存储故障改变已通过校验的报告；状态码供演示和诊断。
+                    memory_write_status = "unavailable"
             # 返回成功生成的报告
             return {
                 "final_report": final_report.content, 
+                "memory_saved_id": saved_id, "memory_write_status": memory_write_status,
                 "messages": [final_report],
                 **cleared_state
             }

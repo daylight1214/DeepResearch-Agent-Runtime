@@ -70,6 +70,11 @@ class AgentState(MessagesState):
     raw_notes: Annotated[list[str], override_reducer] = []
     notes: Annotated[list[str], override_reducer] = []
     final_report: str
+    # 可观测状态仅记录ID/状态码；记忆正文按需从持久化存储读取。
+    memory_retrieved_ids: list[str]
+    memory_saved_id: Optional[str]
+    memory_read_status: str
+    memory_write_status: str
     source_urls: Annotated[list[str], override_reducer] = []
 
 class SupervisorState(TypedDict):
