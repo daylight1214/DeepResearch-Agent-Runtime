@@ -97,3 +97,63 @@ $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
 本轮收益是实现位置明确、依赖可定位、旧入口兼容。没有测量理解速度或维护工时，不把行数下降解释成运行提速或 Token 节省。原模型实验的收益和代价仍按原文档范围解释。
 
 提交前补充：清理了迁移源码继承的行尾空白，包括辅助函数文档字符串中的空白行。布局验证现只规范文档字符串的行尾空白再比较AST；其余字符串和业务节点不忽略，两个模型可见工具契约仍单独逐字比较。历史MCP基线的包装器比较采用相同格式边界。历史源码夹具保留原字节与hash，通过单文件Git属性标明归档空白例外；未修改真实实验快照或原始指标。
+
+## 5. 2026-12-14：失败处理与默认依赖收口
+
+本节是后续维护，前文177项测试和目录描述属于当时的结构整理记录。当前五模块已完成核心版，不再为了文件数量拆分主图。
+
+### 问题与本轮边界
+
+旧`supervisor_tools`在捕获普通异常后，因`or True`直接返回END；旧报告节点将异常文字写入`final_report`，甚至包含提供方原始错误。图正常结束不能据此说明业务成功。报告超限后还依赖静态模型表和字符截断，DeepSeek不在表中，且这种回退可能删除证据。
+
+本轮让关键失败明确到达调用方和追踪根节点，保留已验证的工作流、工具协议、压缩保护、来源校验、记忆及兼容导出。成功返回字段不变；依赖“错误文本也算报告”的调用方须改为捕获异常，这是有意修正的失败行为。
+
+### 按真实调用链理解代码
+
+1. `supervisor_tools`先构造所有研究输入，再创建异步任务，避免后项参数错误时前项研究已经开始。批次失败或取消后，取消其他任务并等待其`finally`清理。
+2. 已有`CompressionIncompleteError`及其预算异常子类继续原样传播；其他研究执行错误转换为`ResearchExecutionError(stage="research", error_code=...)`，不再返回END。
+3. `final_report_generation`完整传入研究资料。模型执行失败或上下文超限分别抛出`execution_error`或`context_limit`，空/纯空白正文抛出`empty_report`；这些错误不写入报告或长期记忆。
+4. 输出存在来源、篇幅或结束原因问题时，仍最多修正`report_max_revisions`次（另加首次生成）；用尽后抛出原有`ReportValidationError`。这与请求本身超限是不同情况。
+5. 通过校验后才进入记忆保存和成功返回。可选记忆存储不可用仍返回`unavailable`，保留有效报告。取消使用`CancelledError`原语义，关键异常不被追踪功能吞掉。
+
+`ResearchExecutionError`只包含阶段和安全错误码，使用`raise ... from None`隐藏原始服务异常链。安全JSONL仍只保存既有安全字段，不增加请求正文或密钥。自定义Python代码可用以下方式处理：
+
+```python
+from open_deep_research.deep_researcher import ResearchExecutionError, deep_researcher
+
+try:
+    result = await deep_researcher.ainvoke(inputs, config)
+except ResearchExecutionError as error:
+    # 对用户显示安全诊断；不要再读取一个以Error开头的“报告”。
+    print(error.stage, error.error_code)
+```
+
+### 默认依赖与历史实验
+
+`pyproject.toml`默认直接依赖35→17项，显式补充主图直接使用的LangChain、Pydantic、aiohttp等依赖；原有35项仍可在基础依赖或extras中找到。`legacy`保留旧搜索能力，`providers`保留其他模型集成，`notebooks`承载Notebook/数据分析，`dev`包含pytest。旧目录未删除，也未卸载用户现有环境。传递依赖仍可能安装同名包，未测量安装时间、磁盘或完整依赖数量降幅。
+
+两个依赖私有快照的测试标记为`historical`，默认日常回归排除；保有快照时用`-m historical`显式运行，没有删除或伪造历史实验。
+
+### 验收方法与实际结果
+
+| 验收 | 触发与关键断言 | 实际结果/证据 |
+| --- | --- | --- |
+| 同输入前后对照 | 从Git提交864454c载入旧节点，旧/新均注入研究异常、报告异常、DeepSeek上下文超限；检查是否正常返回和泄露合成异常文本 | 旧三例均正常返回；新版三例均抛安全异常。`logs/workflow-cleanup/comparison.json` |
+| 新增故障回归 | 普通失败/取消等待兄弟任务清理，参数缺失不先启动任务；空/空白/异常/超限不裁证据、不保存；真实主图停止下游，根追踪为error且无活动span | 新增9项通过，见`tests/integration/test_workflow_failures.py` |
+| 日常回归 | 所有公开单元/集成及结构化输出测试，原正常路径和可选存储降级仍成立 | **218 passed, 2 deselected, 27 warnings in 26.24s**；`regression-final.xml` |
+| 历史实验 | 显式选择historical，保留原截断与来源对照 | 两项通过；与9项故障用例合跑为11 passed，`failure-and-history.xml` |
+| 五模块演示 | 真实主图/本地HTTP MCP/Runtime/Context/SQLite/追踪，固定模型 | 两报告返回，记忆0→1，MCP会话10开10关，全部检查通过；`logs/workflow-cleanup/demo/` |
+| wheel与依赖 | 构建wheel、核对元数据，屏蔽15类可选SDK后从解包目录导入全部37个项目模块并执行本地工具；当前环境离线解析依赖 | 均通过，`wheel-check.json`、`dependency-check.json`；复用已安装第三方包，**未验收全新环境下载/安装** |
+
+除演示目录外，表中记录位于`logs/workflow-cleanup/`，不纳入Git；公开可复现证明是新增测试及原演示脚本。构建仍提示上游许可证TOML写法弃用，不影响本轮构建，未顺带修改许可证配置。
+
+```powershell
+$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
+python -m pip install -e ".[dev]"
+python -m pytest -q --disable-warnings
+python -m pytest tests/integration/test_refinement_experiment.py -m historical -q --disable-warnings
+python scripts/run_project_demo.py
+python -m pip wheel --no-index --no-deps --no-build-isolation --wheel-dir logs/workflow-cleanup/reproduced-wheel .
+```
+
+收益是失败可识别、证据不再被旧报告回退静默裁剪、依赖边界更清楚，不是报告事实正确率或成本收益的证明。上下文超限现在会明确失败，不自动分块或缩减用户历史；这是当前核心版的有意边界。取消等待的是本地异步任务清理，不保证远端已处理请求或同步线程被强制终止。本轮无付费模型调用，未验收外部认证或浏览器错误展示。

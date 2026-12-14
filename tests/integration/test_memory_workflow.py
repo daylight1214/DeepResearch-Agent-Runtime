@@ -81,8 +81,9 @@ def test_failed_or_rejected_reports_are_not_saved(monkeypatch, tmp_path):
     path = tmp_path / "memory.sqlite3"
     monkeypatch.setenv("MEMORY_DB_PATH", str(path))
     monkeypatch.setattr(workflow, "configurable_model", RunnableLambda(lambda _: AIMessage(content="")))
-    result = asyncio.run(workflow.final_report_generation({"notes": ["facts"], "research_brief": "asyncio"}, settings()))
-    assert result["final_report"].startswith("Error generating final report")
+    # 失败从节点传播，不能保存错误文本；数据库也不应因报告失败才被创建。
+    with pytest.raises(workflow.ResearchExecutionError, match="empty_report"):
+        asyncio.run(workflow.final_report_generation({"notes": ["facts"], "research_brief": "asyncio"}, settings()))
     config = settings()
     config["configurable"]["source_allowed_domains"] = ["docs.python.org"]
     with pytest.raises(workflow.ReportValidationError):

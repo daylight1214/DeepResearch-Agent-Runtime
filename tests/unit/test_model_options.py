@@ -21,8 +21,9 @@ def test_other_providers_unchanged():
 
 
 def test_empty_report_is_explicit_failure(monkeypatch):
-    """模拟空正文；保留原节点错误协议，但不能静默返回空报告。"""
+    """空正文必须使节点失败，不能将错误提示放进报告字段冒充成功。"""
     from open_deep_research import deep_researcher
     monkeypatch.setattr(deep_researcher, "configurable_model", RunnableLambda(lambda _: AIMessage(content="")))
-    result = asyncio.run(deep_researcher.final_report_generation({"notes": ["fixture"]}, {}))
-    assert result["final_report"].startswith("Error generating final report")
+    with pytest.raises(deep_researcher.ResearchExecutionError) as caught:
+        asyncio.run(deep_researcher.final_report_generation({"notes": ["fixture"]}, {}))
+    assert caught.value.stage == "report" and caught.value.error_code == "empty_report"

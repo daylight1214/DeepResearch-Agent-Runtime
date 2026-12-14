@@ -50,8 +50,26 @@ from open_deep_research.state import (
 # 辅助能力按职责导入，主文件继续保留节点与路由这条阅读主线。
 from open_deep_research.runtime.tools.search import anthropic_websearch_called, openai_websearch_called
 from open_deep_research.runtime.tools.catalog import get_all_tools, think_tool
-from open_deep_research.model_utils import get_api_key_for_model, get_model_token_limit, is_token_limit_exceeded
-from open_deep_research.message_utils import get_notes_from_tool_calls, get_today_str, remove_up_to_last_ai_message
+from open_deep_research.model_utils import get_api_key_for_model, is_token_limit_exceeded
+from open_deep_research.message_utils import get_notes_from_tool_calls, get_today_str
+
+
+class ResearchExecutionError(RuntimeError):
+    """关键研究/报告失败，只向调用方暴露阶段和安全错误码。
+
+    失败应使 LangGraph 运行失败，不能变成成功状态中的报告正文。
+    原始服务异常可能包含密钥或请求内容，因此不拼进消息或异常链。
+    """
+
+    def __init__(self, stage: str, error_code: str):
+        """仅保存安全字段；args与构造参数一致，兼容标准异常序列化。"""
+        self.stage = stage
+        self.error_code = error_code
+        super().__init__(stage, error_code)
+
+    def __str__(self):
+        """前端与日志只显示阶段和错误码，不包含提供方原始异常。"""
+        return f"Research execution failed: stage={self.stage} code={self.error_code}"
 
 # 初始化可配置模型，供智能体整个流程使用
 configurable_model = init_chat_model(
@@ -315,23 +333,33 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
             allowed_conduct_research_calls = conduct_research_calls[:configurable.max_concurrent_research_units]
             overflow_conduct_research_calls = conduct_research_calls[configurable.max_concurrent_research_units:]
             
-            # 并行执行研究任务
-            research_tasks = [
-                researcher_subgraph.ainvoke({
+            # 先构造并检查全部输入，再启动任务；后续调用缺少参数时不能遗留已启动的任务。
+            research_inputs = [
+                {
                     "researcher_messages": [
                         HumanMessage(content=tool_call["args"]["research_topic"])
                     ],
                     "research_topic": tool_call["args"]["research_topic"]
-                }, config) 
+                }
                 for tool_call in allowed_conduct_research_calls
             ]
+            research_tasks = [asyncio.create_task(researcher_subgraph.ainvoke(value, config))
+                              for value in research_inputs]
             
-            tool_results = await asyncio.gather(*research_tasks)
+            try:
+                tool_results = await asyncio.gather(*research_tasks)
+            except BaseException:
+                # gather失败不会自动停止全部兄弟任务；取消并等待清理，避免遗留无人等待的异步研究。
+                # CancelledError也必须清理并传播，不能包装成普通执行失败。
+                for task in research_tasks:
+                    task.cancel()
+                await asyncio.gather(*research_tasks, return_exceptions=True)
+                raise
             
             # 根据研究结果创建工具消息
             for observation, tool_call in zip(tool_results, allowed_conduct_research_calls):
                 all_tool_messages.append(ToolMessage(
-                    content=observation.get("compressed_research", "Error synthesizing research report: Maximum retries exceeded"),
+                    content=observation["compressed_research"],
                     name=tool_call["name"],
                     tool_call_id=tool_call["id"]
                 ))
@@ -358,16 +386,9 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
             # 压缩不完整是明确失败，不能被旧兜底吞掉后继续写看似完整的报告。
             raise
         except Exception as e:
-            # 处理研究执行错误
-            if is_token_limit_exceeded(e, configurable.research_model) or True:
-                # 超出 token 限制或发生其他错误 - 结束研究阶段
-                return Command(
-                    goto=END,
-                    update={
-                        "notes": get_notes_from_tool_calls(supervisor_messages),
-                        "research_brief": state.get("research_brief", "")
-                    }
-                )
+            # 核心子任务失败不能伪装成“研究完成”，也不把服务异常原文交给前端。
+            code = "context_limit" if is_token_limit_exceeded(e, configurable.research_model) else "execution_error"
+            raise ResearchExecutionError("research", code) from None
     
     # 步骤 3：返回包含所有工具结果的命令
     update_payload["supervisor_messages"] = all_tool_messages
@@ -598,7 +619,7 @@ class ReportValidationError(RuntimeError):
 
 
 async def final_report_generation(state: AgentState, config: RunnableConfig):
-    """生成最终的综合研究报告，并在超出 token 限制时进行重试。
+    """生成并校验报告，关键失败抛错；只对不合规的模型输出进行有限修正。
     
     此函数使用已配置的报告生成模型，将收集到的所有研究发现综合为结构清晰、内容全面的最终报告。
     
@@ -607,7 +628,11 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
         config: 运行时配置，包含模型设置和 API 密钥
         
     Returns:
-        Dictionary，包含最终报告和已清理的状态
+        Dictionary，包含通过校验的报告、记忆写入状态和已清理的笔记。
+
+    Raises:
+        ResearchExecutionError: 模型执行失败、正文为空或请求上下文超限。
+        ReportValidationError: 输出有限修正后仍不满足已有约束。
     """
     # 步骤 1：提取研究发现并准备清理状态
     notes = state.get("notes", [])
@@ -631,14 +656,11 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
             # 缺少实际证据不能靠报告重写补齐，提前明确失败以节省调用。
             raise ReportValidationError(["insufficient_retrieved_sources"])
     
-    # 步骤 3：生成报告，并在超出 token 限制时重试
-    max_retries = 3
-    current_retry = 0
-    findings_token_limit = None
-    validation_attempts = 0
+    # 步骤 3：完整保留证据，只重写不合规输出；请求超限交给调用方明确处理。
+    # 不再按静态模型表/字符比例截掉证据，避免没有报错却丢失研究依据。
     validation_feedback = ""
-    
-    while current_retry <= max_retries:
+
+    for attempt in range(configurable.report_max_revisions + 1):
         try:
             # 创建包含所有研究上下文的综合提示
             final_report_prompt = final_report_generation_prompt.format(
@@ -663,8 +685,8 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
                 HumanMessage(content=final_report_prompt)
             ])
             # 节点正常返回不等于报告成功；不能把空正文当作有效研究产出。
-            if not final_report.content:
-                raise ValueError("Model returned an empty final report")
+            if not final_report.content or (isinstance(final_report.content, str) and not final_report.content.strip()):
+                raise ResearchExecutionError("report", "empty_report")
             codes = []
             if any(str(final_report.response_metadata.get(key, "")).lower() in {"length", "max_tokens"}
                    for key in ("finish_reason", "stop_reason")):
@@ -678,11 +700,9 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
             if configurable.report_max_cjk_chars is not None and len(re.findall(r"[\u4e00-\u9fff]", str(final_report.content))) > configurable.report_max_cjk_chars:
                 codes.append("report_too_long")
             if codes:
-                # 修正次数和原 token 重试总循环均有限；不截断正文或补造来源来凑通过。
-                if validation_attempts >= configurable.report_max_revisions:
+                # 首次生成加最多report_max_revisions次修正，不截断正文或补造来源。
+                if attempt >= configurable.report_max_revisions:
                     raise ReportValidationError(codes)
-                validation_attempts += 1
-                current_retry += 1
                 validation_feedback = ", ".join(codes)
                 continue
             
@@ -706,45 +726,12 @@ async def final_report_generation(state: AgentState, config: RunnableConfig):
                 **cleared_state
             }
             
-        except ReportValidationError:
+        except (ReportValidationError, ResearchExecutionError):
             raise
         except Exception as e:
-            # 通过逐步截断处理 token 超限错误
-            if is_token_limit_exceeded(e, configurable.final_report_model):
-                current_retry += 1
-                
-                if current_retry == 1:
-                    # 首次重试：确定初始截断限制
-                    model_token_limit = get_model_token_limit(configurable.final_report_model)
-                    if not model_token_limit:
-                        return {
-                            "final_report": f"Error generating final report: Token limit exceeded, however, we could not determine the model's maximum context length. Please update the model map in deep_researcher/utils.py with this information. {e}",
-                            "messages": [AIMessage(content="Report generation failed due to token limits")],
-                            **cleared_state
-                        }
-                    # 将 token 限制的 4 倍作为截断时的字符数近似值
-                    findings_token_limit = model_token_limit * 4
-                else:
-                    # 后续每次重试都将限制减少 10%
-                    findings_token_limit = int(findings_token_limit * 0.9)
-                
-                # 截断研究发现并重试
-                findings = findings[:findings_token_limit]
-                continue
-            else:
-                # 非 token 超限错误：立即返回错误
-                return {
-                    "final_report": f"Error generating final report: {e}",
-                    "messages": [AIMessage(content="Report generation failed due to an error")],
-                    **cleared_state
-                }
-    
-    # 步骤 4：所有重试次数用尽时返回失败结果
-    return {
-        "final_report": "Error generating final report: Maximum retries exceeded",
-        "messages": [AIMessage(content="Report generation failed after maximum retries")],
-        **cleared_state
-    }
+            # 仅分类并传播安全信息：失败不会写入final_report，也不会保存到长期记忆。
+            code = "context_limit" if is_token_limit_exceeded(e, configurable.final_report_model) else "execution_error"
+            raise ResearchExecutionError("report", code) from None
 
 # Deep Research 主图构建
 # 创建从用户输入到最终报告的完整深度研究工作流

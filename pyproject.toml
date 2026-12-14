@@ -9,16 +9,32 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = [
+    # 主图直接使用这些接口，显式声明，避免仅依赖其他包顺带安装。
+    "langchain>=0.3.26",
+    "langchain-core>=0.3.72",
+    "pydantic>=2.7",
     "langgraph>=0.5.4",
-    "langchain-community>=0.3.9",
     "langchain-openai>=0.3.28",
     "langchain-anthropic>=0.3.15",
     "langchain-mcp-adapters>=0.1.6",
     "langchain-deepseek>=0.1.2",
-    "langchain-tavily",
-    "langchain-groq>=0.2.4",
     "openai>=1.99.2",
     "tavily-python>=0.5.0",
+    "aiohttp>=3.9",
+    "python-dotenv>=1.0.1",
+    "httpx>=0.24.0",
+    "langgraph-cli[inmem]>=0.3.1",
+    "langsmith>=0.3.37",
+    "supabase>=2.15.3",
+    "mcp>=1.9.4",
+]
+
+[project.optional-dependencies]
+# 默认安装保留当前主图、DeepSeek/OpenAI/Anthropic、MCP及既有认证所需依赖。
+# 旧版代码仍随包保留，使用其搜索器时显式安装legacy，不删除历史实现。
+legacy = [
+    "langchain-community>=0.3.9",
+    "langchain-tavily",
     "arxiv>=2.1.3",
     "pymupdf>=1.25.3",
     "xmltodict>=0.14.2",
@@ -27,27 +43,26 @@ dependencies = [
     "exa-py>=1.8.8",
     "requests>=2.32.3",
     "beautifulsoup4==4.14.3",
-    "python-dotenv>=1.0.1",
-    "pytest",
-    "httpx>=0.24.0",
     "markdownify>=0.11.6",
     "azure-identity>=1.21.0",
     "azure-search>=1.0.0b2",
     "azure-search-documents>=11.5.2",
     "rich>=13.0.0",
-    "langgraph-cli[inmem]>=0.3.1",
-    "langsmith>=0.3.37",
+]
+providers = [
+    "langchain-groq>=0.2.4",
     "langchain-google-vertexai>=2.0.25",
     "langchain-google-genai>=2.1.5",
-    "ipykernel>=6.29.5",
-    "supabase>=2.15.3",
-    "mcp>=1.9.4",
     "langchain-aws>=0.2.28",
-    "pandas>=2.3.1",
 ]
+notebooks = ["ipykernel>=6.29.5", "pandas>=2.3.1"]
+dev = ["pytest", "mypy>=1.11.1", "ruff>=0.6.1"]
 
-[project.optional-dependencies]
-dev = ["mypy>=1.11.1", "ruff>=0.6.1"]
+[tool.pytest.ini_options]
+# 日常回归只覆盖当前主图；旧版评测和私有历史实验保留显式运行入口。
+testpaths = ["tests/unit", "tests/integration", "tests/test_structured_output.py"]
+addopts = "-m 'not historical'"
+markers = ["historical: 需要本机历史源码快照的实验，不属于公开日常回归"]
 
 [build-system]
 requires = ["setuptools>=73.0.0", "wheel"]

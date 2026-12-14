@@ -6,6 +6,10 @@
 
 不要说从零写了LangGraph、MCP协议或研究模型。
 
+![五模块在研究循环中的接入点](assets/runtime-overview.svg)
+
+先沿蓝色主线讲原有研究流程，再指向绿色模块讲本人补充的边界；记忆和追踪为可选能力。
+
 ## 2. 跑五模块串联（2分钟，无需密钥）
 
 先安装依赖，然后在仓库根目录执行：
@@ -33,6 +37,8 @@ python scripts/run_trace_demo.py
 
 ## 4. 展示研究质量证据（2分钟）
 
+![受测改善与额外成本](assets/evaluation-evidence.svg)
+
 打开[整体评价](project_review.md)与[历史报告前](evidence/asyncio_report_before.md)/[后](evidence/asyncio_report_after.md)，说明：
 
 - 来源检查核对实际检索页面和授权域，不是仅判断链接是否长得像官网。
@@ -54,6 +60,8 @@ write_research_brief / final_report_generation → Memory读写
 ```
 
 说明SDK提供了什么、本人补了什么；指出默认关闭的可选功能、词面记忆检索和估算预算的限制。
+
+需要解释失败处理时，打开[关键失败对比图](assets/failure-boundary.svg)，说明关键研究失败停止下游，工具错误仍可恢复，可选记忆故障仍降级；不将“报告返回”当成唯一成功标准。
 
 ## 真实研究演示（另行可选，会产生费用）
 

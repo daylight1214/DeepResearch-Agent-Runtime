@@ -11,6 +11,9 @@ from scripts.benchmark_refinement import load_baseline
 from open_deep_research import deep_researcher as current
 from open_deep_research.runtime.context import CompressionIncompleteError
 
+# 这些验收依赖未入库的历史源码快照，必须显式选择，不能混入新克隆的日常回归。
+pytestmark = pytest.mark.historical
+
 
 def test_frozen_baseline_accepts_length_but_current_rejects(monkeypatch):
     """同一个截断响应：旧节点当作成功，新节点有限重试后明确失败。"""
