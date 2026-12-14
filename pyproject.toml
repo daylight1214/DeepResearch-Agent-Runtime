@@ -55,7 +55,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 # 当前采用显式包列表；新增子包也须列出，否则源码能运行而 wheel 可能缺文件。
-packages = ["open_deep_research", "open_deep_research.runtime", "open_deep_research.runtime.tools", "open_deep_research.runtime.mcp", "open_deep_research.runtime.context", "open_deep_research.runtime.memory", "legacy", "tests"]
+packages = ["open_deep_research", "open_deep_research.runtime", "open_deep_research.runtime.tools", "open_deep_research.runtime.mcp", "open_deep_research.runtime.context", "open_deep_research.runtime.memory", "open_deep_research.runtime.observability", "legacy", "tests"]
 
 [tool.setuptools.package-dir]
 "open_deep_research" = "src/open_deep_research"

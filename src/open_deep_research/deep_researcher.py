@@ -23,6 +23,7 @@ from open_deep_research.configuration import (
 from open_deep_research.structured_output import with_validated_structured_output
 from open_deep_research.runtime import ToolRuntime
 from open_deep_research.runtime.memory import workflow_memory, render_memories, MemoryStorageError
+from open_deep_research.runtime.observability import configure_tracing
 from open_deep_research.model_options import model_options
 from open_deep_research.runtime.context import (
     compress_with_budget, CompressionIncompleteError, prepare_compression_context,
@@ -763,4 +764,4 @@ deep_researcher_builder.add_edge(START, "clarify_with_user")                    
 deep_researcher_builder.add_edge("research_supervisor", "final_report_generation") # 从研究阶段进入报告阶段
 deep_researcher_builder.add_edge("final_report_generation", END)                   # 最终出口点
 # 编译完整的深度研究工作流
-deep_researcher = deep_researcher_builder.compile()
+deep_researcher = configure_tracing(deep_researcher_builder.compile())

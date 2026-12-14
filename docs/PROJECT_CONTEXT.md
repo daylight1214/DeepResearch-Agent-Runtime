@@ -27,7 +27,7 @@
 | Git 状态历史 | 曾因 OAuth App 缺少 workflow scope 而推送失败；删除 workflow 文件后问题仍在，后来清理 Git 历史重新初始化并成功推送。此历史仅用于理解背景，不意味着现在还要重置 Git。 |
 | 最新学习状态 | 2026-12-11 用户明确表示已经基本读完第一个项目源码。 |
 | 上游身份 | 本地 README 标识为 LangChain Open Deep Research，当前包根为 `src/open_deep_research/`；完整来源及许可证基线核查仍待完成。 |
-| 当前运行与测试状态 | Tool Runtime、HTTP MCP、Context及Memory核心版已实现。Memory提供SQLite持久化、按用户主题检索、简述后注入历史参考、成功报告后保存节选；历史URL不混入本次来源，默认关闭、本地.env未改。204项回归通过，真实编译主图固定模型对照相关参考0→1、跨用户/无关主题0；独立进程读取、wheel及新本地进程健康通过。无新增API调用，不证明真实生成质量/成本提升。详见memory.md；Context高级能力按需，未实现部分保持原记录。 |
+| 当前运行与测试状态 | 五模块核心版完成。免费串联演示在真实主图、本地HTTP MCP、Runtime、Context、SQLite和追踪上运行两任务：记忆0→1，MCP会话10开10关，两份追踪，无外部API。README重写为中文，附整体评价/演示/项目材料和docs/evidence历史摘要。公开测试209项通过；本机完整211项的两项历史校验需要私有快照。来源合规/篇幅/固定资料保留有小样本改善，未证明普遍事实正确率或成本提升；未改生产代码、本地.env或认证。2367e13为此前已推送基线；本次用户授权归档可观测性与整体材料并同步origin/main，实时状态以Git核对为准。 |
 
 前期记录曾出现 `README.md`、`examples/`、`langgraph.json`、`pyproject.toml` 及 `src/deep_research/` 下 agents、memory、tools、retriever、planner、workflow 等文件或模块；较新的规划又建议使用 `src/open_deep_research/runtime/`。这些信息未通过当前仓库核对，**必须实际检查包根目录、入口、工作流节点与依赖后再决定新增目录，不能机械创建一个与现有包结构不一致的包。**
 
@@ -53,7 +53,7 @@
 
 ## 4. 五个开发方向及验收参考
 
-以下是五个规划方向及验收参考。Tool Runtime、HTTP MCP、Context及Memory已有核心版和验收；完整Observability仍为规划；具体完成范围以最新记录为准，不能把目录或计划视为完成证明。
+以下是五个规划方向及验收参考。五个方向均已有适度范围内的核心版和验收，未实现的高级能力不作为当前阶段完成的前提；具体完成范围以最新记录为准，不能把目录或计划视为完成证明。
 
 ### 4.1 Tool Runtime（首个正式二开模块）
 

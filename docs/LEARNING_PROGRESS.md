@@ -17,19 +17,19 @@
 
 **说明：** 本次交接没有拿到前五章逐章原始笔记、实际源码和完整运行日志，所以不能恢复每章的确切标题、结论或逐文件学习情况，也不能把“基本读完”理解成已经通过完整跑通和测试。无需强制用户从第一章重学；建立基线时只补充对当前任务有影响的源码知识及实际调用链。
 
-## 2. 当前阶段：Memory核心版已实现并验收
+## 2. 当前阶段：核心二开完成，整体演示与项目材料已整理
 
-Tool Runtime、HTTP MCP、Context和Memory核心版已接入。记忆用SQLite持久化报告节选，按用户隔离、简单主题检索给Supervisor参考，不混入本次来源账本；默认关闭、本地.env未改。真实编译主图固定模型对照中相关参考0→1，跨用户/无关主题0；独立进程读取通过。完整回归204项，wheel/新本地进程启动通过，无新增API调用。按学习目标阶段收口，不扩展向量库/高级Context。详见memory.md；2026-12-14用户授权保存并同步本轮阶段成果，实时提交/远程状态以Git为准。
+五模块串联演示已实际通过：真实主图/本地HTTP MCP/Runtime/Context/SQLite/追踪，固定模型，无外部费用；两个任务报告返回，第二任务记忆命中1，MCP会话10开10关，两份追踪。中文README已重写，新增整体评价、演示指南、面试陈述与可分享历史证据。公开测试子集209通过；之前本机完整211通过，两项历史实验需私有快照。研究改善限于受测来源/交付和固定资料保留，不宣传全主题事实正确率/性价比提升。生产代码本轮未改。
 
 ### 2.1 基线核查清单
 
-- [x] 已核对Git分支及工作区，保留用户改动；远程推送未执行，仓库身份见PROJECT_CONTEXT。
+- [x] 已核对Git分支及工作区；2367e13为此前已推送基线，本次用户授权将可观测性与整体材料统一归档/同步，实际状态以Git核对为准。
 - [x] 已核对README、LICENSE、依赖、环境样例、入口及包根。
 - [x] 已确认项目虚拟环境、启动方式及pytest命令。
 - [x] 已整理主图/子图、工具、压缩、来源状态与报告调用链，见architecture.md、refinement_results.md。
 - [x] 已核对BaseTool、旧MCP和状态/裁剪入口；未将新来源状态称为长期记忆实现。
 - [x] 已执行真实研究基线及两轮配对实验，命令、失败、报告和用量均记录。
-- [x] 最新离线/本地HTTP完整回归204项通过；原完整研究、固定资料基线及五组压缩对照分别留档，不混为一个成功率。
+- [x] 最新离线/本地HTTP完整回归211项通过；原完整研究、固定资料基线及五组压缩对照分别留档，不混为一个成功率。
 - [x] 确认并完成 researcher_tools 工具执行边界的 Tool Runtime 接入；保留 Supervisor 调度。
 - [x] 更新本文件及必要的项目上下文，不对尚未实际完成的任务打勾。
 
@@ -37,8 +37,8 @@ Tool Runtime、HTTP MCP、Context和Memory核心版已接入。记忆用SQLite�
 
 | 记录项 | 当前内容 |
 | --- | --- |
-| 核查日期 | 2026-12-13 |
-| 分支 / commit | main；b4df4d9为本次归档前基线，当前归档涵盖上下文输入预算与Memory核心版；最新commit及origin/main状态通过git log/status核对 |
+| 核查日期 | 2026-12-14 |
+| 分支 / commit | main；2367e13为本次归档前基线，当前归档范围为可观测性、五模块演示、README及项目材料；最新提交与远程状态以Git为准 |
 | 实际上游及许可证 | README为LangChain Open Deep Research，LICENSE为MIT、Copyright (c) 2025 LangChain |
 | Python 与依赖管理 | pyproject要求>=3.10；实际项目虚拟环境Python3.11.7，使用DeepResearch-Agent-Runtime/Scripts/python.exe |
 | 实际包根目录 | `src/open_deep_research/`；新增 `runtime/` 与 `runtime/tools/`，wheel 打包检查通过 |
@@ -48,7 +48,7 @@ Tool Runtime、HTTP MCP、Context和Memory核心版已接入。记忆用SQLite�
 | 原有上下文 / 记忆能力 | LangGraph状态与reducers；服务使用in-memory runtime/persistence。Memory核心版SQLite已实现；checkpointer与MCP令牌store保留原职责，未做全面验收 |
 | 原有 MCP / 日志 / 测试能力 | 旧单HTTP加载入口保留兼容；新增Manager/Runtime测试与回调实验证据，详见mcp.md、benchmark_results.md |
 | 最小运行命令及结果 | langgraph dev --host 127.0.0.1 --port 2024 --no-browser --no-reload；已重启、/ok=200。认证保留，未认证助手API为403 |
-| 测试命令及结果 | 禁用pytest自动插件后执行tests/unit、tests/integration、tests/test_structured_output.py，最新204 passed；结构整理验证27个函数/常量AST相同、工具契约相同；此前最终14次条件运行和29次真实模型请求单独留档 |
+| 测试命令及结果 | 禁用pytest自动插件后执行tests/unit、tests/integration、tests/test_structured_output.py，最新211 passed；结构整理验证27个函数/常量AST相同、工具契约相同；此前最终14次条件运行和29次真实模型请求单独留档 |
 | 外部依赖和本地阻塞 | 本轮DeepSeek/Tavily联网成功；受保护的HTTP Schema未重新验收登录，已独立检查本地图Schema |
 | Tool Runtime 改造切入点 | researcher_tools→ToolRuntime.execute_many；未使用的execute_tool_safely已删除，历史Git/快照实验保留 |
 
@@ -62,14 +62,14 @@ Tool Runtime、HTTP MCP、Context和Memory核心版已接入。记忆用SQLite�
 | MCP Manager | HTTP 首版实现，真实本地协议及原加载入口验收通过 | 明确业务 MCP 服务后验收外部认证与权限，不宣称 OAuth 已完成 |
 | Context Manager | 压缩只读证据/去重/协议检查、紧凑格式及可选估算输入预算首版已接入 | 按用户最新学习目标阶段收口；精确计数/分块/全节点预算未实现，仅遇实际需求再评估 |
 | Memory Manager | 核心版完成：SQLite、用户隔离、简单主题检索、真实工作流读写接入 | 阶段收口，向量检索/过期/事实纠错按实际需求再扩展 |
-| Reliability & Observability | 规划完成，实现待核查/启动 | 从最小 run/tool 追踪与失败测试逐步积累 |
-| 整体演示与简历材料 | 待完成 | 有实际可验证成果后再整理 |
+| Reliability & Observability | 核心版完成：安全JSONL、运行/节点/模型/工具关联及结果汇总，取消/故障验证 | 阶段收口，不搭监控平台；需要时再补日志保留或告警 |
+| 整体演示与简历材料 | 已整理并执行：串联演示、整体评价、中文README、面试材料及历史样例 | 用户自行复述/复现，审阅后保存阶段成果；新功能仅按实际需求 |
 
 每项模块完成标准见 `PROJECT_CONTEXT.md`。如果基线显示原代码已经提供某项能力，则把该模块调整为补齐真实不足，并记录具体证据。
 
 ## 4. 下一条开发任务（可直接发送给 Codex）
 
-> 先读AGENTS.md、上下文及memory.md。Memory核心版204项回归和主图对照通过，Context不继续扩展。先保存当前未提交阶段成果，再评估最小运行可观测性（run_id、工具耗时与错误归因）；优先复用已有ToolResult/回调，不建复杂追踪平台。若现有记录已足够展示，优先整体演示和讲解。不要自动同时扩展多个模块。
+> 先读AGENTS.md、project_review.md和demo_guide.md。核心开发和整体演示材料已完成；可观测性与演示/材料已获用户授权归档并同步仓库。下一步优先用户自行运行演示、理解调用链与实验边界，再保存阶段成果和整理投递材料。不要为了填满模块继续扩展框架；独立中文前端仍未实施，需用户另行明确。
 
 若用户改为指定业务MCP服务，则先明确权限/认证并做外部验收。完整Context/Memory仍是独立后续任务，不自动创建目录或空封装。
 
@@ -253,6 +253,34 @@ Tool Runtime、HTTP MCP、Context和Memory核心版已接入。记忆用SQLite�
 - 用户明确授权推送到个人仓库origin/main。本次归档范围包含上轮上下文输入预算、紧凑格式和本轮Memory核心版，以及对应测试、演示、配置样例与文档。
 - 提交前核对当前生产源码与204项回归实测版本SHA256一致，不因仅文档记录变化重复执行整套功能实验；扫描Git候选文件未命中本机.env秘密值或密钥形态，.env未跟踪，默认记忆数据库被忽略。
 - 保留本地密钥、虚拟环境、记忆数据库、日志及原实验；不强制推送、不重置历史。远程同步的实际结果以Git输出和refs/heads/main对照为准，不把操作说明或授权当成已推送证据。
+
+### 2026-12-14 — 轻量可靠性与可观测性核心版
+
+- 用户授权进入第五模块；先核对SDK回调、现有ToolResult耗时/错误码和实验回调。已有框架run_id及LangSmith不重复实现；新能力为本地安全关联/汇总和SDK可能未抛出的Runtime错误补记。基线2367e13、工作区干净，Git archive留档。
+- 实现：runtime/observability/tracer.py和metrics.py及包入口；根UUID独立JSONL、span父子关系、节点/模型/工具状态和耗时、数值usage/缺失标志。只记录固定节点名/内置工具名、动态工具指纹、UUID/计数；不写提示词、参数、正文、异常原文、用户/线程身份。Runtime在有handler时补最终结果和取消，无handler走旧入口；主图可选挂接后仍为CompiledStateGraph。
+- 配置：RESEARCH_TRACE_ENABLED/RESEARCH_TRACE_DIR仅进程环境控制，默认关闭、本地.env未改，默认日志目录Git忽略。写入故障只累计dropped_events不破坏业务；根结束清理活跃关联。没有数据库、后台任务或远程平台。
+- 核心对照：scripts/run_trace_demo.py，真实Researcher子图/工具和本地固定模型，开关前后笔记相同；0→1份关联日志，5次节点、3次模型、3次Runtime调用，定位researcher_tools的1次unknown_tool。运行正常返回仍可有可恢复工具失败；usage缺失明确None，不当真实Token/费用，未宣称加速或质量提升。
+- 新增7项测试覆盖正常关联、敏感标记不落盘、框架模型usage、未知工具补记、失败/取消、超时、并发隔离、缺失usage、I/O降级/已有回调、自动开关和项目子图。首次全量210 passed/1 failed，为旧MCP工具发现超时（创建Runtime之前）；SDK关闭流异常随XML保留。MCP代码/参数/断言不改，原参数单独5 passed；最终211 passed, 37 warnings in 24.41s。根因未定，不把复跑成功说成修复。
+- 安装/启动：初版和最终wheel分别留档；最终源码匹配，34个项目模块独立从解包目录加载，开启追踪后图类型、自动handler和JSONL汇总通过，无.env/数据库/trace文件。核实本项目旧进程后重启localhost:2024，健康200、未认证助手API403，新监听者归属新launcher；没有浏览器登录或真实研究重跑。
+- 文档/证据：docs/observability.md，README/架构/记录同步；logs/observability-core含基线zip、comparison-final、所有失败/通过XML、wheel-final和server/final-audit。未提交或推送本轮，旧实验/夹具不改，本轮无外部API调用。
+- 边界：status是调用状态而非报告质量；节点耗时不可相加当总耗时；SDK/Runtime为不同层级不可合计调用数。没有日志轮转、跨进程聚合、费用估算或告警，动态工具用指纹识别。核心目标已达到，五模块核心阶段收口，后续优先演示/讲解与材料。
+
+### 2026-12-14 — 整体演示、研究质量评价与中文README重写
+
+- 用户要求整体演示、对比原项目、分析研究质量并整理材料。本轮不改生产流程/认证/.env，不新跑付费模型；保留已有可观测性未提交改动。
+- 新增scripts/run_project_demo.py：真实编译主图、本地HTTP MCP、Runtime、只读上下文/预算、SQLite记忆和追踪，只有模型回复固定。两次独立任务报告返回，记忆0→1，MCP initialize/DELETE各10、无session残留，两份根日志，全部检查通过；这是工程协同，非真实研究质量测试。
+- 评价复核原真实实验：单改Runtime严格要求两组1/4；来源修复阶段每版4次，来源0/4→4/4、≤500汉字2/4→4/4、接纳压缩完整3/4→4/4；耗时35.630→42.175秒，观测Token163800→231640。固定重复压缩2499→1011，旧笔记八项覆盖8/8和0/8、新组两次8/8；旧报告8/8和5/8、新组两次8/8，助手复核非独立。紧凑包装1011→948仍高于仅去重816。不同基线不拼总体提升率。
+- README中文重写：项目定位、上游/本人边界、实验及代价、安装/DeepSeek显式配置、认证提示、免费演示/付费研究区别、可选开关、结构和测试。原初始README归档docs/upstream_readme.md，LICENSE不改、不把上游排名当本项目成绩。
+- 新增docs/project_review.md、demo_guide.md、project_pitch.md；docs/evidence含4份未改写历史样例、SHA256和最小指标/usage摘录，不公开.env、数据库或完整请求回调。样例为历史生成产物，非知识权威。原始证据仍在本机日志，不宣称分享包包含完整原始实验。
+- 验证：整体演示通过；README的新克隆公开子集命令实际209 passed, 27 warnings in 25.74s（排除依赖私有旧快照的2项）。此前本机完整211不因此改成209，也不误称新克隆可直接重跑所有历史。新增材料本地链接及样例hash通过，生产源码与上一轮实测SHA256一致；不重复付费/整套业务实验。
+- Git：无本轮commit/push，保留原代码/失败/旧实验；最终检查覆盖tracked及untracked空白、链接和本机秘密值。下一步优先用户复述演示和材料，再保存阶段成果，不自动开新模块。
+
+### 2026-12-14 — 可观测性与整体项目材料阶段提交/推送
+
+- 用户明确授权本轮提交并推送origin/main，归档可观测性代码/测试、整体演示、中文README、研究评价/演示/面试材料与可分享历史样例，保留原历史。
+- 提交前重新核对生产源码SHA256与完整211项实测版一致，公开209项及串联演示证据有效；扫描Git候选文件未命中本机.env秘密值或密钥形态。仅记录核查，不重复付费研究或机械重跑已通过的全套实验。
+- 暂存/提交排除.env、虚拟环境、SQLite、原始logs及运行追踪；不force-push、不改认证、不重置分支。提交hash和远程是否同步以Git输出及refs核对为准，不把授权当成功推送证据。
+- 分享样例在暂存前统一标明UTF-8/LF规范文本哈希，并另存历史原始字节哈希，避免跨平台Git换行转换造成误判；样例正文不改。
 
 ### YYYY-MM-DD — 任务名称
 

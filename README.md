@@ -1,169 +1,146 @@
-# 🔬 Open Deep Research
+# DeepResearch-Agent-Runtime
 
-### 本仓库二次开发进展（中文）
+基于 [LangChain Open Deep Research](https://github.com/langchain-ai/open_deep_research) 的学习与二次开发项目。保留 Supervisor / Researcher 多 Agent 研究流程，围绕工具、MCP、上下文、记忆和可观测性补齐核心工程能力。新增代码包含中文注释。
 
-在保留上游研究工作流的基础上，已增加 Tool Runtime 和 HTTP MCP Manager，并完成一个 DeepSeek + Tavily 真实研究基线。新增代码包含中文注释，方便学习调用链与工程边界。
+**定位：可运行、可解释、可演示的核心版本，不是生产级通用 Agent 平台。** 上游提供研究架构、主工作流和初始实现；本仓库贡献与效果边界如下。
 
-- [Tool Runtime 架构与边界](docs/architecture.md)
-- [工具运行时验收与开发前后对比](docs/evaluation.md)
-- [真实研究基线、失败记录与复现](docs/research_baseline.md)
-- [MCP 配置、调用链、真实 HTTP 验收与限制](docs/mcp.md)
-- [正式前后实验：改善、代价与未达标项](docs/benchmark_results.md)
-- [本轮收敛：来源约束、压缩完整性及前后验收](docs/refinement_results.md)
-- [固定资料基线：事实核对、输入Token与新发现的压缩失败](docs/context_baseline.md)
-- [压缩上下文开发：只读证据、去重、协议拒绝与真实对照](docs/compression_context.md)
-- [按原设计归位runtime/context：目录、兼容入口与等价验收](docs/context_layout.md)
-- [职责拆分后的阅读顺序、调用链与177项验收](docs/code_structure.md)
-- [累计开发进度与Git阶段保存建议](docs/git_checkpoint.md)
-- [压缩输入预算首版：紧凑格式、调用前保护与前后实验](docs/input_budget.md)
-- [记忆管理核心版：跨研究复用、持久化、隔离与主图前后演示](docs/memory.md)
+## 功能与二开边界
 
-后续 MCP 本地演示可执行 `python scripts/run_mcp_demo.py`，无需模型或外部搜索密钥；真实研究脚本 `python scripts/run_baseline.py --live` 则会产生 API 用量。以下保留上游项目介绍及默认配置说明。
+根据问题澄清需求、拆分子任务、检索资料、压缩笔记并生成带来源的报告。支持 DeepSeek 等模型、Tavily 搜索及授权的 HTTP MCP 工具。
 
-<img width="1388" height="298" alt="full_diagram" src="https://github.com/user-attachments/assets/12a2371b-8be2-4219-9b48-90503eb43c69" />
+| 上游已有 | 本仓库二开 |
+| --- | --- |
+| Supervisor/Researcher、LangGraph状态与调度 | 保留主流程，增量接入五个核心模块 |
+| BaseTool、参数Schema、模型接口 | 统一工具结果、错误分类、批内并发、超时和取消 |
+| MCP SDK、适配器、旧单服务入口 | 多服务发现、白名单、命名冲突与失败处理 |
+| 消息历史、网页摘要和压缩 | 只读证据、精确去重、来源账本、输出完整性和可选输入估算保护 |
+| checkpoint/Store | SQLite研究记忆、用户隔离、简单主题检索及工作流读写 |
+| 回调、run_id、可选LangSmith | 安全本地JSONL、父子关联、Runtime结果补记及汇总 |
 
-Deep research has broken out as one of the most popular agent applications. This is a simple, configurable, fully open source deep research agent that works across many model providers, search tools, and MCP servers. It's performance is on par with many popular deep research agents ([see Deep Research Bench leaderboard](https://huggingface.co/spaces/Ayanami0730/DeepResearch-Leaderboard)).
+另有 DeepSeek 结构化输出兼容和报告来源/篇幅校验。这些是应用层改进，不是模型训练或模型能力升级。
 
-<img width="817" height="666" alt="Screenshot 2025-07-13 at 11 21 12 PM" src="https://github.com/user-attachments/assets/052f2ed3-c664-4a4f-8ec2-074349dcaa3f" />
+## 实验效果
 
-### 🔥 Recent Updates
+| 实验层次 | 观测结果 | 解释 |
+| --- | --- | --- |
+| 来源/交付修复，真实研究2题×2重复/组 | 来源约束0/4→4/4；≤500汉字2/4→4/4；接纳压缩完整3/4→4/4 | 更遵守任务约束，不是事实正确率提升100% |
+| 固定重复资料，2次/组 | 压缩输入2499→1011 Token；旧笔记八项覆盖8/8、0/8，新版两次8/8 | 减少重复输入，避免一例协议输出充当笔记；助手复核，非独立评审 |
+| 后续紧凑包装，AB/BA四次真实压缩 | 输入每次1011→948 Token，约-6.2%，均完整结束 | 包装开销小幅降低，仍高于早期仅去重816 |
+| 固定模型记忆对照 | 相关记忆0→1条，跨用户/无关主题0 | 新增跨任务复用，不证明报告更准确 |
+| 固定模型追踪对照 | 输出相同，新增关联日志并定位unknown_tool | 改善本地追溯，不是研究质量指标 |
 
-**August 14, 2025**: See our free course [here](https://academy.langchain.com/courses/deep-research-with-langgraph) (and course repo [here](https://github.com/langchain-ai/deep_research_from_scratch)) on building open deep research.
+这些实验使用**不同阶段基线**，不能拼成一次“原版对最终版”的总体提升率。早期仅改Runtime时，真实研究严格要求两组均1/4。来源修复实验耗时中位数35.630→42.175秒、观测Token合计163800→231640，改善有成本；没有证明普遍提速、省钱或全主题事实正确率提升。
 
-**August 7, 2025**: Added GPT-5 and updated the Deep Research Bench evaluation w/ GPT-5 results.
+查看[整体评价](docs/project_review.md)、[可分享指标摘要](docs/evidence/summary.json)及[历史报告前](docs/evidence/asyncio_report_before.md)/[后](docs/evidence/asyncio_report_after.md)。样例为历史生成产物，可能有错误，不作为权威知识文档。
 
-**August 2, 2025**: Achieved #6 ranking on the [Deep Research Bench Leaderboard](https://huggingface.co/spaces/Ayanami0730/DeepResearch-Leaderboard) with an overall score of 0.4344. 
+## 安装
 
-**July 30, 2025**: Read about the evolution from our original implementations to the current version in our [blog post](https://rlancemartin.github.io/2025/07/30/bitter_lesson/).
+Python 3.11 为本机已验证环境。
 
-**July 16, 2025**: Read more in our [blog](https://blog.langchain.com/open-deep-research/) and watch our [video](https://www.youtube.com/watch?v=agGiWUpxkhg) for a quick overview.
-
-### 🚀 Quickstart
-
-1. Clone the repository and activate a virtual environment:
-```bash
-git clone https://github.com/langchain-ai/open_deep_research.git
-cd open_deep_research
-uv venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+```powershell
+git clone https://github.com/daylight1214/DeepResearch-Agent-Runtime.git
+cd DeepResearch-Agent-Runtime
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
 ```
 
-2. Install dependencies:
-```bash
-uv sync
-# or
-uv pip install -r pyproject.toml
+## 五模块串联演示：无需密钥
+
+```powershell
+python scripts/run_project_demo.py
+# 可选保存结果；目录必须全新，默认演示使用临时目录并清理。
+python scripts/run_project_demo.py --output-dir logs/project-demo
 ```
 
-3. Set up your `.env` file to customize the environment variables (for model selection, search tools, and other configuration settings):
-```bash
-cp .env.example .env
+连续运行两个独立任务，使用真实编译主图、本地HTTP MCP、Runtime、上下文、SQLite和追踪，**仅模型回复固定**，不调用外部API。实际结果：两次报告返回、第二次记忆命中1条、MCP initialize/DELETE均10次、两份关联日志、无会话残留。它证明模块协同，不是真实研究质量评测。讲解顺序见[演示指南](docs/demo_guide.md)。
+
+## 配置真实研究
+
+首次创建配置；已有`.env`时不要覆盖：
+
+```powershell
+Copy-Item .env.example .env
 ```
 
-4. Launch agent with the LangGraph server locally:
+编辑四个模型用途和密钥，例如本项目实测使用过的配置：
 
-```bash
-# Install dependencies and start the LangGraph server
-uvx --refresh --from "langgraph-cli[inmem]" --with-editable . --python 3.11 langgraph dev --allow-blocking
+```dotenv
+DEEPSEEK_API_KEY=your_deepseek_api_key
+TAVILY_API_KEY=your_tavily_api_key
+RESEARCH_MODEL=deepseek:deepseek-flash
+SUMMARIZATION_MODEL=deepseek:deepseek-flash
+COMPRESSION_MODEL=deepseek:deepseek-flash
+FINAL_REPORT_MODEL=deepseek:deepseek-flash
+GET_API_KEYS_FROM_CONFIG=false
 ```
 
-This will open the LangGraph Studio UI in your browser.
+模型名须在自己的账户可用。配置类保留上游OpenAI默认值，需显式设置上述环境变量才切换到DeepSeek。密钥、数据库和运行日志不要提交。
 
-```
-- 🚀 API: http://127.0.0.1:2024
-- 🎨 Studio UI: https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024
-- 📚 API Docs: http://127.0.0.1:2024/docs
+```powershell
+langgraph dev --host 127.0.0.1 --port 2024 --no-browser --no-reload
 ```
 
-Ask a question in the `messages` input field and click `Submit`. Select different configuration in the "Manage Assistants" tab.
+`langgraph.json`保留Supabase/OAP自定义认证。普通受保护HTTP请求需有效身份及相应配置；`/ok`为200不代表助手接口可匿名访问，未认证403也不等于模型密钥错误。Studio按其认证流程连接本地服务；当前没有独立中文前端。
 
-### ⚙️ Configurations
+不经过浏览器的真实研究验收：
 
-#### LLM :brain:
-
-Open Deep Research supports a wide range of LLM providers via the [init_chat_model() API](https://python.langchain.com/docs/how_to/chat_models_universal_init/). It uses LLMs for a few different tasks. See the below model fields in the [configuration.py](https://github.com/langchain-ai/open_deep_research/blob/main/src/open_deep_research/configuration.py) file for more details. This can be accessed via the LangGraph Studio UI. 
-
-- **Summarization** (default: `openai:gpt-4.1-mini`): Summarizes search API results
-- **Research** (default: `openai:gpt-4.1`): Power the search agent
-- **Compression** (default: `openai:gpt-4.1`): Compresses research findings
-- **Final Report Model** (default: `openai:gpt-4.1`): Write the final report
-
-> Note: the selected model will need to support [structured outputs](https://python.langchain.com/docs/integrations/chat/) and [tool calling](https://python.langchain.com/docs/how_to/tool_calling/).
-
-> Note: For OpenRouter: Follow [this guide](https://github.com/langchain-ai/open_deep_research/issues/75#issuecomment-2811472408) and for local models via Ollama  see [setup instructions](https://github.com/langchain-ai/open_deep_research/issues/65#issuecomment-2743586318).
-
-#### Search API :mag:
-
-Open Deep Research supports a wide range of search tools. By default it uses the [Tavily](https://www.tavily.com/) search API. Has full MCP compatibility and work native web search for Anthropic and OpenAI. See the `search_api` and `mcp_config` fields in the [configuration.py](https://github.com/langchain-ai/open_deep_research/blob/main/src/open_deep_research/configuration.py) file for more details. This can be accessed via the LangGraph Studio UI. 
-
-#### Other 
-
-See the fields in the [configuration.py](https://github.com/langchain-ai/open_deep_research/blob/main/src/open_deep_research/configuration.py) for various other settings to customize the behavior of Open Deep Research. 
-
-### 📊 Evaluation
-
-Open Deep Research is configured for evaluation with [Deep Research Bench](https://huggingface.co/spaces/Ayanami0730/DeepResearch-Leaderboard). This benchmark has 100 PhD-level research tasks (50 English, 50 Chinese), crafted by domain experts across 22 fields (e.g., Science & Tech, Business & Finance) to mirror real-world deep-research needs. It has 2 evaluation metrics, but the leaderboard is based on the RACE score. This uses LLM-as-a-judge (Gemini) to evaluate research reports against a golden set of reports compiled by experts across a set of metrics.
-
-#### Usage
-
-> Warning: Running across the 100 examples can cost ~$20-$100 depending on the model selection.
-
-The dataset is available on [LangSmith via this link](https://smith.langchain.com/public/c5e7a6ad-fdba-478c-88e6-3a388459ce8b/d). To kick off evaluation, run the following command:
-
-```bash
-# Run comprehensive evaluation on LangSmith datasets
-python tests/run_evaluate.py
+```powershell
+# 会产生模型/搜索API用量；指定新输出目录。
+python scripts/run_baseline.py --live --output logs/live-demo --timeout 240
 ```
 
-This will provide a link to a LangSmith experiment, which will have a name `YOUR_EXPERIMENT_NAME`. Once this is done, extract the results to a JSONL file that can be submitted to the Deep Research Bench.
+该脚本直接调用编译图并保存报告/元数据，不等于浏览器登录验收。环境中曾出现较慢冷启动和MCP发现超时，不承诺固定启动或研究时长。
 
-```bash
-python tests/extract_langsmith_data.py --project-name "YOUR_EXPERIMENT_NAME" --model-name "you-model-name" --dataset-name "deep_research_bench"
+## 可选能力
+
+| 设置 | 作用及边界 |
+| --- | --- |
+| `COMPRESSION_CONTEXT_FORMAT=compact` | 缩短包装、保留相同数据记录；库默认readable |
+| `COMPRESSION_INPUT_TOKEN_BUDGET=24000` | UTF-8代理估算输入上限，含系统/重试提示；不是精确tokenizer或模型总窗口；默认关闭，超限拒绝 |
+| `MEMORY_ENABLED=true` | 跨研究记忆，默认关闭；认证服务使用当前用户 |
+| `MEMORY_LOCAL_USER_ID=local-learner` | 仅纯本地单用户脚本回退，多用户服务不要共用此身份 |
+| `RESEARCH_TRACE_ENABLED=true` | 安全本地JSONL，默认关闭，目录`.research_traces` |
+| `SOURCE_ALLOWED_DOMAINS=["docs.python.org"]` | 显式限定某任务来源域，不自动识别官网；空列表不启用来源硬约束 |
+
+环境变量优先于请求配置，修改后需重启。24000只是估算阈值示例，没有完成真实长轨迹统一标定。
+
+## 测试
+
+```powershell
+$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
+python -m pytest tests/unit tests/integration tests/test_structured_output.py -q --disable-warnings
 ```
 
-This creates `tests/expt_results/deep_research_bench_model-name.jsonl` with the required format. Move the generated JSONL file to a local clone of the Deep Research Bench repository and follow their [Quick Start guide](https://github.com/Ayanami0730/deep_research_bench?tab=readme-ov-file#quick-start) for evaluation submission.
+本机最近完整回归211项通过。两项历史实验校验依赖未公开的`logs/refinement/baseline_source`；新克隆缺少该快照时运行公开子集：
 
-#### Results 
+```powershell
+python -m pytest tests/unit tests/integration tests/test_structured_output.py --ignore=tests/integration/test_refinement_experiment.py -q --disable-warnings
+```
 
-| Name | Commit | Summarization | Research | Compression | Total Cost | Total Tokens | RACE Score | Experiment |
-|------|--------|---------------|----------|-------------|------------|--------------|------------|------------|
-| GPT-5 | [ca3951d](https://github.com/langchain-ai/open_deep_research/pull/168/commits) | openai:gpt-4.1-mini | openai:gpt-5 | openai:gpt-4.1 |  | 204,640,896 | 0.4943 | [Link](https://smith.langchain.com/o/ebbaf2eb-769b-4505-aca2-d11de10372a4/datasets/6e4766ca-613c-4bda-8bde-f64f0422bbf3/compare?selectedSessions=4d5941c8-69ce-4f3d-8b3e-e3c99dfbd4cc&baseline=undefined) |
-| Defaults | [6532a41](https://github.com/langchain-ai/open_deep_research/commit/6532a4176a93cc9bb2102b3d825dcefa560c85d9) | openai:gpt-4.1-mini | openai:gpt-4.1 | openai:gpt-4.1 | $45.98 | 58,015,332 | 0.4309 | [Link](https://smith.langchain.com/o/ebbaf2eb-769b-4505-aca2-d11de10372a4/datasets/6e4766ca-6[…]ons=cf4355d7-6347-47e2-a774-484f290e79bc&baseline=undefined) |
-| Claude Sonnet 4 | [f877ea9](https://github.com/langchain-ai/open_deep_research/pull/163/commits/f877ea93641680879c420ea991e998b47aab9bcc) | openai:gpt-4.1-mini | anthropic:claude-sonnet-4-20250514 | openai:gpt-4.1 | $187.09 | 138,917,050 | 0.4401 | [Link](https://smith.langchain.com/o/ebbaf2eb-769b-4505-aca2-d11de10372a4/datasets/6e4766ca-6[…]ons=04f6002d-6080-4759-bcf5-9a52e57449ea&baseline=undefined) |
-| Deep Research Bench Submission | [c0a160b](https://github.com/langchain-ai/open_deep_research/commit/c0a160b57a9b5ecd4b8217c3811a14d8eff97f72) | openai:gpt-4.1-nano | openai:gpt-4.1 | openai:gpt-4.1 | $87.83 | 207,005,549 | 0.4344 | [Link](https://smith.langchain.com/o/ebbaf2eb-769b-4505-aca2-d11de10372a4/datasets/6e4766ca-6[…]ons=e6647f74-ad2f-4cb9-887e-acb38b5f73c0&baseline=undefined) |
+Git基线提取测试需要完整历史，不适合仅下载源码ZIP。测试数量不代表真实报告语义质量；失败和环境限制保留在阶段记录。
 
-### 🚀 Deployments and Usage
+## 结构与材料
 
-#### LangGraph Studio
+```text
+src/open_deep_research/
+├── deep_researcher.py          # 原工作流及增量接入
+├── configuration.py / state.py / source_policy.py
+└── runtime/
+    ├── runtime.py
+    ├── tools/                 # 注册、执行、结果、搜索及工具组装
+    ├── mcp/                   # 配置、发现、适配与加载
+    ├── context/               # 资料整理、压缩及输入估算
+    ├── memory/                # 记录、SQLite与检索
+    └── observability/         # 安全回调与汇总
+```
 
-Follow the [quickstart](#-quickstart) to start LangGraph server locally and test the agent out on LangGraph Studio.
+- [整体评价与质量边界](docs/project_review.md) / [演示指南](docs/demo_guide.md) / [项目陈述与面试材料](docs/project_pitch.md)
+- [Runtime架构](docs/architecture.md) / [MCP](docs/mcp.md)
+- [来源与压缩修复](docs/refinement_results.md) / [上下文实验](docs/compression_context.md) / [输入预算](docs/input_budget.md)
+- [Memory](docs/memory.md) / [Observability](docs/observability.md)
+- [项目上下文](docs/PROJECT_CONTEXT.md) / [学习进度](docs/LEARNING_PROGRESS.md)
 
-#### Hosted deployment
- 
-You can easily deploy to [LangGraph Platform](https://langchain-ai.github.io/langgraph/concepts/#deployment-options). 
+未实现通用向量记忆、全节点精确窗口预算、自动分块、生产多租户验收、外部OAuth全链路或独立中文前端。核心版按学习目标收口。
 
-#### Open Agent Platform
-
-Open Agent Platform (OAP) is a UI from which non-technical users can build and configure their own agents. OAP is great for allowing users to configure the Deep Researcher with different MCP tools and search APIs that are best suited to their needs and the problems that they want to solve.
-
-We've deployed Open Deep Research to our public demo instance of OAP. All you need to do is add your API Keys, and you can test out the Deep Researcher for yourself! Try it out [here](https://oap.langchain.com)
-
-You can also deploy your own instance of OAP, and make your own custom agents (like Deep Researcher) available on it to your users.
-1. [Deploy Open Agent Platform](https://docs.oap.langchain.com/quickstart)
-2. [Add Deep Researcher to OAP](https://docs.oap.langchain.com/setup/agents)
-
-### Legacy Implementations 🏛️
-
-The `src/legacy/` folder contains two earlier implementations that provide alternative approaches to automated research. They are less performant than the current implementation, but provide alternative ideas understanding the different approaches to deep research.
-
-#### 1. Workflow Implementation (`legacy/graph.py`)
-- **Plan-and-Execute**: Structured workflow with human-in-the-loop planning
-- **Sequential Processing**: Creates sections one by one with reflection
-- **Interactive Control**: Allows feedback and approval of report plans
-- **Quality Focused**: Emphasizes accuracy through iterative refinement
-
-#### 2. Multi-Agent Implementation (`legacy/multi_agent.py`)  
-- **Supervisor-Researcher Architecture**: Coordinated multi-agent system
-- **Parallel Processing**: Multiple researchers work simultaneously
-- **Speed Optimized**: Faster report generation through concurrency
-- **MCP Support**: Extensive Model Context Protocol integration
+上游提供多Agent研究架构和主要工作流，LangChain/LangGraph/MCP SDK提供基础协议与调度。保留[MIT许可证](LICENSE)及LangChain版权声明；[归档原README](docs/upstream_readme.md)中的历史排名和部署说明不作为本仓库当前成绩。

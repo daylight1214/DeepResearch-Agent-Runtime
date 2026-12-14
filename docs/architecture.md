@@ -1,6 +1,6 @@
 # Tool Runtime 架构与边界
 
-当前已实施Tool Runtime、HTTP MCP Manager及压缩阶段上下文整理。上下文实现已归入runtime/context，manager.py准备资料，strategies.py执行压缩策略，__init__.py提供统一入口；旧顶层文件仅兼容导出，详见context_layout.md。完整输入预算和observability仍为后续方向，Memory已有SQLite核心版（见memory.md），未创建空实现。MCP协议及短会话复用SDK，详见mcp.md。记忆状态和checkpointer应先复用或适配LangGraph现有能力，不能把规划目录当作完成证明。
+当前已实施Tool Runtime、HTTP MCP Manager及压缩阶段上下文整理。上下文实现已归入runtime/context，manager.py准备资料，strategies.py执行压缩策略，__init__.py提供统一入口；旧顶层文件仅兼容导出，详见context_layout.md。完整输入预算仍为高级后续方向；Memory已有SQLite核心版，可观测性已有本地安全追踪核心版（见memory.md、observability.md），未创建空实现。MCP协议及短会话复用SDK，详见mcp.md。记忆状态和checkpointer应先复用或适配LangGraph现有能力，不能把规划目录当作完成证明。
 
 ## 调用链
 
@@ -37,6 +37,7 @@ Supervisor 的 `ConductResearch` 调度逻辑保持原样；它是研究子任�
 | `runtime/context/strategies.py` | 有界压缩调用、输出协议检查及重试策略 |
 | `runtime/context/__init__.py` | 上下文公共导入入口，不重复实现算法 |
 | `runtime/memory/models.py`、`store.py`、`manager.py` | 研究记忆契约、SQLite持久化及用户隔离的主题检索；不替换checkpoint和MCP令牌Store |
+| `runtime/observability/tracer.py`、`metrics.py` | 框架回调安全落盘、根/节点/模型/工具关联、Runtime结果补记及汇总 |
 
 后续输入预算首版已接入压缩入口：readable/compact包装与可选调用前估算保护，默认兼容，超限明确失败。尚未覆盖模型总窗口、全节点预算或自动分块，实验/配置/限制见[input_budget.md](input_budget.md)。
 
